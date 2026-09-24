@@ -1,0 +1,756 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// AUTHENTICATION & AUTHORIZATION
+// ============================================
+
+enum SystemRole {
+  OWNER
+  CALL_CENTER
+  TEACHER
+  STUDENT
+}
+
+model User {
+  id          String     @id @default(cuid())
+  phone       String     @unique
+  password    String
+  firstName   String
+  lastName    String
+  avatar      String?
+  role        SystemRole
+  customRoleId String?
+  isActive    Boolean    @default(true)
+  lastLoginAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  customRole  CustomRole? @relation(fields: [customRoleId], references: [id])
+
+  teacher             Teacher?
+  student             Student?
+  callCenterOperator  CallCenterOperator?
+  sentMessages        Message[]           @relation("SentMessages")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  chatMembers         ChatMember[]
+  videoParticipants   VideoParticipant[]
+  uploadedFiles       LibraryFile[]       @relation("UploadedBy")
+  leadActivities      LeadActivity[]
+  grades              Grade[]             @relation("GradedBy")
+
+  @@index([phone])
+  @@index([role])
+  @@index([isActive])
+}
+
+model CustomRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions RolePermission[]
+  users       User[]
+}
+
+model Permission {
+  id       String @id @default(cuid())
+  resource String
+  action   String
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+}
+
+model RolePermission {
+  id           String @id @default(cuid())
+  customRoleId String
+  permissionId String
+
+  customRole CustomRole @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([customRoleId, permissionId])
+}
+
+// ============================================
+// SUBJECTS & COURSES
+// ============================================
+
+model Subject {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  courses  Course[]
+  teachers TeacherSubject[]
+}
+
+model Course {
+  id                String  @id @default(cuid())
+  name              String
+  description       String?
+  price             Int
+  subscriptionDays  Int     @default(30)
+  subjectId         String
+  isActive          Boolean @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  subject       Subject        @relation(fields: [subjectId], references: [id])
+  groups        Group[]
+  leads         Lead[]
+  subscriptions Subscription[]
+  payments      Payment[]
+  libraryFiles  LibraryFile[]
+
+  @@index([subjectId])
+  @@index([isActive])
+}
+
+// ============================================
+// TEACHERS
+// ============================================
+
+model Teacher {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  specialty   String?
+  bio         String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects TeacherSubject[]
+  groups   Group[]
+  lessons  Lesson[]
+  videoRooms VideoRoom[]
+  homeworks  Homework[]
+}
+
+model TeacherSubject {
+  id        String @id @default(cuid())
+  teacherId String
+  subjectId String
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, subjectId])
+}
+
+// ============================================
+// STUDENTS
+// ============================================
+
+model Student {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  leadId    String?  @unique
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead          Lead?              @relation(fields: [leadId], references: [id])
+  groupStudents GroupStudent[]
+  attendances   Attendance[]
+  grades        Grade[]
+  subscriptions Subscription[]
+  payments      Payment[]
+  homeworkSubmissions HomeworkSubmission[]
+
+  @@index([userId])
+}
+
+// ============================================
+// CALL CENTER
+// ============================================
+
+model CallCenterOperator {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads     Lead[]
+  callbacks Callback[]
+  payments  Payment[]  @relation("ProcessedByOperator")
+}
+
+// ============================================
+// LEADS
+// ============================================
+
+enum LeadSource {
+  INSTAGRAM
+  TELEGRAM
+  PHONE
+  WEBSITE
+  ADVERTISEMENT
+  REFERRAL
+  OTHER
+}
+
+enum LeadStatus {
+  UNREVIEWED
+  NEW
+  FIRST_CALL
+  NO_ANSWER
+  CALLBACK
+  IN_PROGRESS
+  THINKING
+  TRIAL_LESSON
+  TRIAL_ATTENDED
+  PAYMENT_PENDING
+  PARTIAL_PAYMENT
+  PAID
+  REGISTERED
+  REJECTED
+}
+
+model Lead {
+  id               String      @id @default(cuid())
+  name             String
+  phone            String
+  instagram        String?
+  source           LeadSource  @default(OTHER)
+  courseId          String?
+  operatorId       String?
+  status           LeadStatus  @default(UNREVIEWED)
+  nextContactDate  DateTime?
+  note             String?
+  rejectionReason  String?
+  callbackReason   String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  course    Course?              @relation(fields: [courseId], references: [id])
+  operator  CallCenterOperator?  @relation(fields: [operatorId], references: [id])
+  student   Student?
+  activities LeadActivity[]
+  callbacks  Callback[]
+
+  @@index([phone])
+  @@index([operatorId, status])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LeadActivity {
+  id          String   @id @default(cuid())
+  leadId      String
+  userId      String
+  action      String
+  description String
+  oldValue    String?
+  newValue    String?
+  createdAt   DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([leadId, createdAt])
+}
+
+model Callback {
+  id          String   @id @default(cuid())
+  leadId      String
+  operatorId  String
+  scheduledAt DateTime
+  note        String?
+  isCompleted Boolean  @default(false)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lead     Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  operator CallCenterOperator @relation(fields: [operatorId], references: [id])
+
+  @@index([operatorId, isCompleted])
+  @@index([scheduledAt])
+}
+
+// ============================================
+// GROUPS
+// ============================================
+
+enum GroupStatus {
+  ACTIVE
+  INACTIVE
+  COMPLETED
+}
+
+model Group {
+  id          String      @id @default(cuid())
+  name        String
+  courseId     String
+  teacherId   String
+  room        String?
+  startDate   DateTime
+  status      GroupStatus  @default(ACTIVE)
+  maxStudents Int         @default(20)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  course    Course         @relation(fields: [courseId], references: [id])
+  teacher   Teacher        @relation(fields: [teacherId], references: [id])
+  students  GroupStudent[]
+  schedules Schedule[]
+  lessons   Lesson[]
+  chatRoom  ChatRoom?
+  videoRooms VideoRoom[]
+  homeworks  Homework[]
+
+  @@index([courseId])
+  @@index([teacherId])
+  @@index([status])
+}
+
+model GroupStudent {
+  id        String   @id @default(cuid())
+  groupId   String
+  studentId String
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+  isActive  Boolean  @default(true)
+
+  group   Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, studentId])
+  @@index([groupId, isActive])
+}
+
+// ============================================
+// SCHEDULE & LESSONS
+// ============================================
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model Schedule {
+  id        String    @id @default(cuid())
+  groupId   String
+  dayOfWeek DayOfWeek
+  startTime String
+  endTime   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model Lesson {
+  id        String   @id @default(cuid())
+  groupId   String
+  teacherId String
+  date      DateTime
+  topic     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  teacher     Teacher      @relation(fields: [teacherId], references: [id])
+  attendances Attendance[]
+  grades      Grade[]
+
+  @@index([groupId, date])
+  @@index([teacherId])
+  @@index([date])
+}
+
+// ============================================
+// ATTENDANCE
+// ============================================
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+model Attendance {
+  id        String           @id @default(cuid())
+  lessonId  String
+  studentId String
+  status    AttendanceStatus
+  note      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, studentId])
+  @@index([studentId])
+}
+
+// ============================================
+// GRADES
+// ============================================
+
+model Grade {
+  id        String   @id @default(cuid())
+  studentId String
+  teacherId String?
+  lessonId  String
+  grade     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher User?   @relation("GradedBy", fields: [teacherId], references: [id], onDelete: SetNull)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([lessonId])
+  @@index([teacherId])
+}
+
+// ============================================
+// SUBSCRIPTIONS
+// ============================================
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  studentId String
+  courseId   String
+  startDate DateTime
+  endDate   DateTime
+  status    SubscriptionStatus @default(ACTIVE)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id])
+
+  @@index([studentId, status])
+  @@index([endDate])
+  @@index([status])
+}
+
+// ============================================
+// PAYMENTS
+// ============================================
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  CANCELLED
+  REFUNDED
+  PARTIAL
+}
+
+enum PaymentProvider {
+  CASH
+  CLICK
+  PAYME
+  BANK_CARD
+  OTHER
+}
+
+model Payment {
+  id            String          @id @default(cuid())
+  studentId     String
+  courseId       String
+  operatorId    String?
+  amount        Int
+  provider      PaymentProvider @default(CASH)
+  transactionId String?
+  status        PaymentStatus   @default(PENDING)
+  note          String?
+  paidAt        DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  student  Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course   Course              @relation(fields: [courseId], references: [id])
+  operator CallCenterOperator? @relation("ProcessedByOperator", fields: [operatorId], references: [id])
+
+  @@index([studentId, status])
+  @@index([courseId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([paidAt])
+}
+
+// ============================================
+// CHAT
+// ============================================
+
+model ChatRoom {
+  id        String   @id @default(cuid())
+  groupId   String   @unique
+  createdAt DateTime @default(now())
+
+  group    Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  members  ChatMember[]
+  messages Message[]
+}
+
+model ChatMember {
+  id         String   @id @default(cuid())
+  chatRoomId String
+  userId     String
+  joinedAt   DateTime @default(now())
+
+  chatRoom ChatRoom @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chatRoomId, userId])
+  @@index([chatRoomId])
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  EMOJI
+  AUDIO
+}
+
+model Message {
+  id         String      @id @default(cuid())
+  chatRoomId String
+  senderId   String
+  content    String
+  type       MessageType @default(TEXT)
+  replyToId  String?
+  isEdited   Boolean     @default(false)
+  isDeleted  Boolean     @default(false)
+  readBy     String[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  chatRoom    ChatRoom           @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+  sender      User               @relation("SentMessages", fields: [senderId], references: [id])
+  replyTo     Message?           @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies     Message[]          @relation("MessageReplies")
+  attachments MessageAttachment[]
+
+  @@index([chatRoomId, createdAt])
+  @@index([senderId])
+}
+
+model MessageAttachment {
+  id        String   @id @default(cuid())
+  messageId String
+  url       String
+  type      String
+  name      String
+  size      Int
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+// ============================================
+// VIDEO LESSONS
+// ============================================
+
+model VideoRoom {
+  id         String    @id @default(cuid())
+  groupId    String
+  teacherId  String
+  livekitRoom String   @unique
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  duration   Int?
+  createdAt  DateTime  @default(now())
+
+  group        Group              @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  teacher      Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  participants VideoParticipant[]
+
+  @@index([groupId])
+  @@index([teacherId])
+  @@index([startedAt])
+}
+
+model VideoParticipant {
+  id          String    @id @default(cuid())
+  videoRoomId String
+  userId      String
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+
+  videoRoom VideoRoom @relation(fields: [videoRoomId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([videoRoomId])
+}
+
+// ============================================
+// HOMEWORK
+// ============================================
+
+model Homework {
+  id          String   @id @default(cuid())
+  groupId     String
+  teacherId   String
+  title       String
+  description String?
+  dueDate     DateTime
+  fileUrl     String?
+  fileName    String?
+  quizData    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  group       Group                @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  teacher     Teacher              @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  submissions HomeworkSubmission[]
+
+  @@index([groupId])
+  @@index([dueDate])
+  @@index([teacherId])
+  @@index([createdAt])
+}
+
+model HomeworkSubmission {
+  id         String   @id @default(cuid())
+  homeworkId String
+  studentId  String
+  content    String?
+  fileUrl    String?
+  fileName   String?
+  answers    Json?
+  score      Int?
+  maxScore   Int?
+  grade      Int?
+  feedback   String?
+  submittedAt DateTime @default(now())
+  gradedAt   DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+  @@index([homeworkId])
+  @@index([studentId])
+}
+
+// ============================================
+// LIBRARY
+// ============================================
+
+enum LibraryFileType {
+  PDF
+  VIDEO
+  BOOK
+  IMAGE
+  TEST
+  MATERIAL
+}
+
+model LibraryFile {
+  id          String          @id @default(cuid())
+  courseId     String
+  title       String
+  description String?
+  type        LibraryFileType
+  url         String
+  size        Int?
+  uploadedById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  course     Course @relation(fields: [courseId], references: [id])
+  uploadedBy User   @relation("UploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([courseId])
+  @@index([type])
+}
+
+// ============================================
+// NOTIFICATIONS
+// ============================================
+
+enum NotificationType {
+  NEW_LEAD
+  NEW_MESSAGE
+  VIDEO_LESSON
+  NEW_STUDENT
+  PAYMENT
+  SUBSCRIPTION
+  CALLBACK
+  HOMEWORK
+  ADMIN_MESSAGE
+  ATTENDANCE
+  GRADE
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+}
+
+// ============================================
+// AUDIT LOG
+// ============================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  oldValue  Json?
+  newValue  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
