@@ -1,0 +1,384 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { 
+  CreditCard, 
+  Search, 
+  Plus, 
+  ArrowUpRight, 
+  ArrowDownRight, 
+  Calendar, 
+  Download, 
+  DollarSign, 
+  Wallet, 
+  CheckCircle2, 
+  Clock, 
+  FileSpreadsheet
+} from "lucide-react";
+import { StatCard } from "@/components/shared/stat-card";
+import { useToast } from "@/components/shared/toast";
+
+interface PaymentData {
+  id: string;
+  studentName: string;
+  studentPhone: string;
+  courseName: string;
+  amount: number;
+  method: "CLICK" | "PAYME" | "UZUM" | "CASH" | "BANK_TRANSFER";
+  status: "PAID" | "PENDING" | "REFUNDED";
+  paidAt: string;
+  receiptNumber: string;
+}
+
+export default function PaymentsPage() {
+  const toast = useToast();
+  const [payments, setPayments] = useState<PaymentData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [methodFilter, setMethodFilter] = useState<string>("ALL");
+  const [isNewPaymentOpen, setIsNewPaymentOpen] = useState(false);
+
+  // Form state
+  const [studentName, setStudentName] = useState("");
+  const [courseName, setCourseName] = useState("Ingliz tili - IELTS");
+  const [amount, setAmount] = useState("550000");
+  const [method, setMethod] = useState<PaymentData["method"]>("CASH");
+
+  const fetchPayments = () => {
+    setLoading(true);
+    fetch("/api/v1/owner/payments")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setPayments(
+            data.map((p: any) => {
+              let methodVal: PaymentData["method"] = "CASH";
+              if (p.provider === "CLICK" || p.method === "Click") methodVal = "CLICK";
+              else if (p.provider === "PAYME" || p.method === "Payme") methodVal = "PAYME";
+              else if (p.provider === "BANK_CARD" || p.method === "Bank kartasi" || p.method === "BANK_TRANSFER") methodVal = "BANK_TRANSFER";
+              else if (p.provider === "UZUM" || p.method === "Uzum") methodVal = "UZUM";
+
+              return {
+                id: p.id,
+                studentName: p.studentName || "O'quvchi",
+                studentPhone: p.studentPhone || "+998 90 000 00 00",
+                courseName: p.courseName || "Kurs",
+                amount: Number(p.amount) || 0,
+                method: methodVal,
+                status: p.status === "SUCCESS" ? "PAID" : p.status,
+                paidAt: `${p.date || ""} ${p.time || ""}`.trim() || "Yaqinda",
+                receiptNumber: p.receiptNumber || "TRX",
+              };
+            })
+          );
+        }
+      })
+      .catch((err) => console.error("Fetch payments error:", err))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchPayments();
+  }, []);
+
+  const filteredPayments = payments.filter((p) => {
+    const matchesSearch =
+      p.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.receiptNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.courseName.toLowerCase().includes(searchQuery.toLowerCase());
+
+    if (methodFilter === "ALL") return matchesSearch;
+    return matchesSearch && p.method === methodFilter;
+  });
+
+  const handleAddPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentName || !amount) return;
+
+    try {
+      const res = await fetch("/api/v1/owner/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentName,
+          courseName,
+          amount: parseInt(amount) || 0,
+          method,
+        }),
+      });
+
+      if (res.ok) {
+        fetchPayments();
+        setStudentName("");
+        setAmount("550000");
+        setIsNewPaymentOpen(false);
+        toast.success("To'lov muvaffaqiyatli saqlandi");
+      } else {
+        const errData = await res.json();
+        toast.error(errData.error || "To'lovni saqlashda xatolik yuz berdi");
+      }
+    } catch (err) {
+      console.error("Payment submit error:", err);
+      toast.error("Server bilan bog'lanishda xatolik yuz berdi");
+    }
+  };
+
+  const totalRevenueThisMonth = payments.reduce((acc, p) => (p.status === "PAID" ? acc + p.amount : acc), 0);
+  const onlineTotal = payments.reduce((acc, p) => (p.status === "PAID" && p.method !== "CASH" ? acc + p.amount : acc), 0);
+  const cashTotal = payments.reduce((acc, p) => (p.status === "PAID" && p.method === "CASH" ? acc + p.amount : acc), 0);
+  const totalCount = payments.filter((p) => p.status === "PAID").length;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[hsl(var(--foreground))]">
+            Moliya & To&apos;lovlar
+          </h1>
+          <p className="text-sm text-[hsl(var(--muted-foreground))]">
+            To&apos;lovlar monitoringi, Click/Payme/Naqd integratsiyasi va tushumlar hisoboti
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsNewPaymentOpen(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-95 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            To&apos;lov qabul qilish
+          </button>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Oylik tushum"
+          value={`${totalRevenueThisMonth.toLocaleString()} so'm`}
+          change={18.2}
+          changeLabel="o'tgan oyga nisbatan"
+          icon={Wallet}
+          iconColor="text-emerald-500"
+          iconBg="bg-emerald-50 dark:bg-emerald-950/40"
+        />
+        <StatCard
+          title="Onlayn to'lovlar (Click/Payme)"
+          value={`${onlineTotal.toLocaleString()} so'm`}
+          change={totalRevenueThisMonth > 0 ? Math.round((onlineTotal / totalRevenueThisMonth) * 100) : 0}
+          changeLabel={`ulushi ${totalRevenueThisMonth > 0 ? Math.round((onlineTotal / totalRevenueThisMonth) * 100) : 0}%`}
+          icon={CreditCard}
+          iconColor="text-blue-500"
+          iconBg="bg-blue-50 dark:bg-blue-950/40"
+        />
+        <StatCard
+          title="Naqd pul tushumi"
+          value={`${cashTotal.toLocaleString()} so'm`}
+          icon={DollarSign}
+          iconColor="text-amber-500"
+          iconBg="bg-amber-50 dark:bg-amber-950/40"
+        />
+        <StatCard
+          title="To'lovlar soni"
+          value={`${totalCount} ta`}
+          changeLabel="jami to'lovlar"
+          icon={CheckCircle2}
+          iconColor="text-purple-500"
+          iconBg="bg-purple-50 dark:bg-purple-950/40"
+        />
+      </div>
+
+      {/* Filter and Search */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]">
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[hsl(var(--muted-foreground))]" />
+          <input
+            type="text"
+            placeholder="O'quvchi ismi yoki chek raqami bo'yicha qidirish..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-10 pl-10 pr-4 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))]"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {[
+            { id: "ALL", label: "Barcha usullar" },
+            { id: "CLICK", label: "Click" },
+            { id: "PAYME", label: "Payme" },
+            { id: "UZUM", label: "Uzum" },
+            { id: "CASH", label: "Naqd" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setMethodFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all ${
+                methodFilter === tab.id
+                  ? "bg-[hsl(var(--primary))] text-white shadow-sm"
+                  : "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Payments Table */}
+      <div className="rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[hsl(var(--muted))]/60 text-xs uppercase text-[hsl(var(--muted-foreground))] border-b border-[hsl(var(--border))]">
+              <tr>
+                <th className="px-6 py-4 font-semibold">Chek raqami</th>
+                <th className="px-6 py-4 font-semibold">O&apos;quvchi</th>
+                <th className="px-6 py-4 font-semibold">Kurs</th>
+                <th className="px-6 py-4 font-semibold">Miqdor</th>
+                <th className="px-6 py-4 font-semibold">Usul</th>
+                <th className="px-6 py-4 font-semibold">Holat</th>
+                <th className="px-6 py-4 font-semibold">Sana</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[hsl(var(--border))]">
+              {filteredPayments.map((p) => (
+                <tr key={p.id} className="hover:bg-[hsl(var(--muted))]/30 transition-colors">
+                  <td className="px-6 py-4 font-mono text-xs font-semibold text-[hsl(var(--foreground))]">
+                    {p.receiptNumber}
+                  </td>
+                  <td className="px-6 py-4 font-medium text-[hsl(var(--foreground))]">
+                    {p.studentName}
+                  </td>
+                  <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
+                    {p.courseName}
+                  </td>
+                  <td className="px-6 py-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    +{p.amount.toLocaleString()} so&apos;m
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="px-2.5 py-1 rounded-lg bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] text-xs font-semibold">
+                      {p.method}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    {p.status === "PAID" ? (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 flex items-center gap-1 w-fit">
+                        <CheckCircle2 className="w-3 h-3" />
+                        To&apos;landi
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 flex items-center gap-1 w-fit">
+                        <Clock className="w-3 h-3" />
+                        Kutilmoqda
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
+                    {p.paidAt}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal - New Payment */}
+      {isNewPaymentOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[hsl(var(--foreground))]">
+                To&apos;lovni qabul qilish
+              </h3>
+              <button
+                onClick={() => setIsNewPaymentOpen(false)}
+                className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleAddPayment} className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
+                  O&apos;quvchi ismi
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Masalan: Rayhona Salimova"
+                  value={studentName}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
+                  Kurs
+                </label>
+                <select
+                  value={courseName}
+                  onChange={(e) => setCourseName(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                >
+                  <option>Ingliz tili - IELTS</option>
+                  <option>Web Dasturlash</option>
+                  <option>Matematika - Abituriyent</option>
+                  <option>Arab tili</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
+                  To&apos;lov summasi (so&apos;m)
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm font-mono text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
+                  To&apos;lov usuli
+                </label>
+                <select
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value as PaymentData["method"])}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                >
+                  <option value="CASH">Naqd pul</option>
+                  <option value="CLICK">Click</option>
+                  <option value="PAYME">Payme</option>
+                  <option value="UZUM">Uzum Bank</option>
+                  <option value="BANK_TRANSFER">Bank orqali o&apos;tkazma</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewPaymentOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-[hsl(var(--border))] text-sm font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+                >
+                  Bekor qilish
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-90"
+                >
+                  To&apos;lovni tasdiqlash
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyToken } from "@/lib/auth";
+
+const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student"];
+
+const ROLE_PATHS: Record<string, string> = {
+  OWNER: "/owner",
+  CALL_CENTER: "/call-center",
+  TEACHER: "/teacher",
+};
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Allow public paths
+  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+    // If logged in and trying to access login page, redirect to dashboard
+    const token = request.cookies.get("auth-token")?.value;
+    if (token && pathname === "/login") {
+      const payload = await verifyToken(token);
+      if (payload) {
+        const redirectPath = ROLE_PATHS[payload.role] || "/login";
+        return NextResponse.redirect(new URL(redirectPath, request.url));
+      }
+    }
+    return NextResponse.next();
+  }
+
+  // Universal CORS preflight for API routes
+  if (request.method === "OPTIONS" && pathname.startsWith("/api/")) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, Accept",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+
+  // Allow API routes with CORS headers (they handle their own auth)
+  if (pathname.startsWith("/api/")) {
+    const response = NextResponse.next();
+    response.headers.set("Access-Control-Allow-Origin", "*");
+    response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS");
+    response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, Accept");
+    return response;
+  }
+
+  // Allow static files and Next.js internals
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon") ||
+    pathname.includes(".")
+  ) {
+    return NextResponse.next();
+  }
+
+  // Check auth token
+  const token = request.cookies.get("auth-token")?.value;
+
+  if (!token) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  const payload = await verifyToken(token);
+
+  if (!payload) {
+    // Invalid token, redirect to login
+    const response = NextResponse.redirect(new URL("/login", request.url));
+    response.cookies.delete("auth-token");
+    return response;
+  }
+
+  // Role-based access control
+  const allowedPath = ROLE_PATHS[payload.role];
+
+  if (!allowedPath) {
+    if (pathname.startsWith("/owner") || pathname.startsWith("/call-center") || pathname.startsWith("/teacher")) {
+      return NextResponse.redirect(new URL("/login?error=unauthorized_role", request.url));
+    }
+  } else if (!pathname.startsWith(allowedPath)) {
+    // User trying to access unauthorized path
+    return NextResponse.redirect(new URL(allowedPath, request.url));
+  }
+
+  // Root path redirect
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL(allowedPath || "/login", request.url));
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     */
+    "/((?!_next/static|_next/image|favicon.ico).*)",
+  ],
+};

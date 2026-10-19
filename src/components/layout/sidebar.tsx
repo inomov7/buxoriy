@@ -1,0 +1,269 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { cn } from "@/lib/utils";
+import {
+  LayoutDashboard,
+  Users,
+  GraduationCap,
+  BookOpen,
+  Layers,
+  CreditCard,
+  CalendarClock,
+  BarChart3,
+  MessageSquare,
+  ScrollText,
+  Settings,
+  PhoneCall,
+  UserPlus,
+  PhoneForwarded,
+  Clock,
+  Calendar,
+  ClipboardCheck,
+  Star,
+  Video,
+  MessageCircle,
+  FileText,
+  Library,
+  Bell,
+  UserCircle,
+  LogOut,
+  Moon,
+  Sun,
+  ChevronLeft,
+  Menu,
+  X,
+  Target,
+} from "lucide-react";
+
+interface NavItem {
+  title: string;
+  href: string;
+  icon: React.ReactNode;
+  badge?: number;
+}
+
+interface SidebarProps {
+  role: "OWNER" | "CALL_CENTER" | "TEACHER";
+  userName: string;
+  userRole: string;
+}
+
+const ownerNavItems: NavItem[] = [
+  { title: "Dashboard", href: "/owner", icon: <LayoutDashboard className="w-5 h-5" /> },
+  { title: "O'quvchilar", href: "/owner/students", icon: <Users className="w-5 h-5" /> },
+  { title: "O'qituvchilar", href: "/owner/teachers", icon: <GraduationCap className="w-5 h-5" /> },
+  { title: "Guruhlar", href: "/owner/groups", icon: <Layers className="w-5 h-5" /> },
+  { title: "Kurslar", href: "/owner/courses", icon: <BookOpen className="w-5 h-5" /> },
+  { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
+  { title: "To'lovlar", href: "/owner/payments", icon: <CreditCard className="w-5 h-5" /> },
+  { title: "Abonementlar", href: "/owner/subscriptions", icon: <CalendarClock className="w-5 h-5" /> },
+  { title: "Statistika", href: "/owner/statistics", icon: <BarChart3 className="w-5 h-5" /> },
+  { title: "Chat monitoring", href: "/owner/chat-monitoring", icon: <MessageSquare className="w-5 h-5" /> },
+  { title: "Faoliyat tarixi", href: "/owner/audit-logs", icon: <ScrollText className="w-5 h-5" /> },
+  { title: "Sozlamalar", href: "/owner/settings", icon: <Settings className="w-5 h-5" /> },
+];
+
+const callCenterNavItems: NavItem[] = [
+  { title: "Dashboard", href: "/call-center", icon: <LayoutDashboard className="w-5 h-5" /> },
+  { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
+  { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
+  { title: "O'quvchilar", href: "/call-center/students", icon: <Users className="w-5 h-5" /> },
+];
+
+const teacherNavItems: NavItem[] = [
+  { title: "Dashboard", href: "/teacher", icon: <LayoutDashboard className="w-5 h-5" /> },
+  { title: "Guruhlarim", href: "/teacher/groups", icon: <Layers className="w-5 h-5" /> },
+  { title: "O'quvchilar", href: "/teacher/students", icon: <Users className="w-5 h-5" /> },
+  { title: "Dars jadvali", href: "/teacher/schedule", icon: <Calendar className="w-5 h-5" /> },
+  { title: "Davomat", href: "/teacher/attendance", icon: <ClipboardCheck className="w-5 h-5" /> },
+  { title: "Baholar", href: "/teacher/grades", icon: <Star className="w-5 h-5" /> },
+  { title: "Video darslar", href: "/teacher/video-lessons", icon: <Video className="w-5 h-5" /> },
+  { title: "Chat", href: "/teacher/chat", icon: <MessageCircle className="w-5 h-5" /> },
+  { title: "Uyga vazifa", href: "/teacher/homework", icon: <FileText className="w-5 h-5" /> },
+  { title: "Kutubxona", href: "/teacher/library", icon: <Library className="w-5 h-5" /> },
+  { title: "Bildirishnomalar", href: "/teacher/notifications", icon: <Bell className="w-5 h-5" /> },
+  { title: "Profil", href: "/teacher/profile", icon: <UserCircle className="w-5 h-5" /> },
+];
+
+export function Sidebar({ role, userName, userRole }: SidebarProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { theme, setTheme } = useTheme();
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  const navItems =
+    role === "OWNER"
+      ? ownerNavItems
+      : role === "CALL_CENTER"
+        ? callCenterNavItems
+        : teacherNavItems;
+
+  const roleLabels: Record<string, string> = {
+    OWNER: "Direktor",
+    CALL_CENTER: "Operator",
+    TEACHER: "O'qituvchi",
+  };
+
+  const isActive = (href: string) => {
+    if (href === `/${role.toLowerCase().replace("_", "-")}`) {
+      return pathname === href;
+    }
+    return pathname.startsWith(href);
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/v1/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full">
+      {/* Logo */}
+      <div className={cn(
+        "flex items-center gap-3 px-4 h-16 border-b border-[hsl(var(--sidebar-border))] flex-shrink-0",
+        isCollapsed && "justify-center px-2"
+      )}>
+        <div className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center flex-shrink-0">
+          <GraduationCap className="w-5 h-5 text-white" />
+        </div>
+        {!isCollapsed && (
+          <div className="flex-1 min-w-0">
+            <h1 className="text-sm font-bold text-[hsl(var(--sidebar-foreground))] truncate">
+              Ta&apos;lim Markazi
+            </h1>
+            <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">CRM</p>
+          </div>
+        )}
+        {/* Desktop collapse button */}
+        <button
+          onClick={() => setIsCollapsed(!isCollapsed)}
+          className="hidden lg:flex w-7 h-7 rounded-lg items-center justify-center hover:bg-[hsl(var(--accent))] text-[hsl(var(--muted-foreground))] transition-colors"
+        >
+          <ChevronLeft className={cn("w-4 h-4 transition-transform", isCollapsed && "rotate-180")} />
+        </button>
+        {/* Mobile close button */}
+        <button
+          onClick={() => setIsMobileOpen(false)}
+          className="lg:hidden w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[hsl(var(--accent))] text-[hsl(var(--muted-foreground))]"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+        {navItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={() => setIsMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all",
+              isCollapsed && "justify-center px-2",
+              isActive(item.href)
+                ? "bg-[hsl(var(--sidebar-accent))] text-white shadow-md shadow-[hsl(var(--sidebar-accent))/20]"
+                : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--sidebar-foreground))]"
+            )}
+            title={isCollapsed ? item.title : undefined}
+          >
+            {item.icon}
+            {!isCollapsed && (
+              <>
+                <span className="flex-1 truncate">{item.title}</span>
+                {item.badge && item.badge > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center">
+                    {item.badge}
+                  </span>
+                )}
+              </>
+            )}
+          </Link>
+        ))}
+      </nav>
+
+      {/* Bottom section */}
+      <div className="p-3 border-t border-[hsl(var(--sidebar-border))] space-y-2">
+        {/* Theme toggle */}
+        <button
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          className={cn(
+            "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium w-full transition-all text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+            isCollapsed && "justify-center px-2"
+          )}
+        >
+          {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          {!isCollapsed && <span>{theme === "dark" ? "Yorug' rejim" : "Qorong'u rejim"}</span>}
+        </button>
+
+        {/* User info & Logout */}
+        <div className={cn(
+          "flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[hsl(var(--accent))]",
+          isCollapsed && "justify-center px-2"
+        )}>
+          <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center flex-shrink-0">
+            <span className="text-white text-xs font-bold">
+              {userName.split(" ").map(n => n[0]).join("").slice(0, 2)}
+            </span>
+          </div>
+          {!isCollapsed && (
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-[hsl(var(--sidebar-foreground))] truncate">{userName}</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">{roleLabels[userRole] || userRole}</p>
+            </div>
+          )}
+          <button
+            onClick={handleLogout}
+            className={cn(
+              "w-7 h-7 rounded-lg flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-950/30 text-[hsl(var(--muted-foreground))] hover:text-red-600 transition-colors",
+              isCollapsed && "hidden"
+            )}
+            title="Chiqish"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Mobile Menu Button */}
+      <button
+        id="mobile-menu-button"
+        onClick={() => setIsMobileOpen(true)}
+        className="lg:hidden fixed top-4 left-4 z-50 w-10 h-10 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] flex items-center justify-center shadow-lg"
+      >
+        <Menu className="w-5 h-5 text-[hsl(var(--foreground))]" />
+      </button>
+
+      {/* Mobile Overlay */}
+      {isMobileOpen && (
+        <div
+          className="lg:hidden fixed inset-0 bg-black/50 z-40 backdrop-blur-sm"
+          onClick={() => setIsMobileOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={cn(
+          "fixed top-0 left-0 h-full bg-[hsl(var(--sidebar))] border-r border-[hsl(var(--sidebar-border))] z-50 transition-all duration-300",
+          // Desktop
+          isCollapsed ? "w-[72px]" : "w-[260px]",
+          // Mobile
+          "lg:relative",
+          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        )}
+      >
+        {sidebarContent}
+      </aside>
+    </>
+  );
+}

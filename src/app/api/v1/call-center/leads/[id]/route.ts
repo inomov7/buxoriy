@@ -1,0 +1,290 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await getSession();
+    if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
+      return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const body = await req.json();
+    const { status, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId } = body;
+
+    const updateData: any = {};
+    if (status) updateData.status = status;
+    if (note !== undefined) updateData.note = note;
+    if (rejectionReason !== undefined) updateData.rejectionReason = rejectionReason;
+    if (callbackReason !== undefined) updateData.callbackReason = callbackReason;
+    if (nextContactDate !== undefined) {
+      updateData.nextContactDate = nextContactDate ? new Date(nextContactDate) : null;
+    }
+
+    // Handle operator claiming logic
+    if (claim) {
+      const currentOperator = await prisma.callCenterOperator.findUnique({
+        where: { userId: session.userId },
+        include: { user: true },
+      });
+
+      if (!currentOperator) {
+        return NextResponse.json(
+          { error: "Operator profili topilmadi" },
+          { status: 404 }
+        );
+      }
+
+      // Check if another operator already claimed it
+      const existingLead = await prisma.lead.findUnique({
+        where: { id },
+        include: { operator: { include: { user: true } } },
+      });
+
+      if (existingLead?.operatorId && existingLead.operatorId !== currentOperator.id) {
+        const opName = existingLead.operator?.user
+          ? `${existingLead.operator.user.firstName} ${existingLead.operator.user.lastName}`
+          : "boshqa operator";
+        return NextResponse.json(
+          { error: `Ushbu leadni allaqachon ${opName} o'ziga biriktirib olgan!` },
+          { status: 409 }
+        );
+      }
+
+      updateData.operatorId = currentOperator.id;
+      // If status is NEW or UNREVIEWED, automatically move it to FIRST_CALL
+      if (!status && (existingLead?.status === "NEW" || existingLead?.status === "UNREVIEWED")) {
+        updateData.status = "FIRST_CALL";
+      }
+    } else if (unclaim) {
+      updateData.operatorId = null;
+    } else if (operatorId !== undefined) {
+      updateData.operatorId = operatorId || null;
+    }
+
+    const lead = await prisma.lead.update({
+      where: { id },
+      data: updateData,
+      include: {
+        operator: { include: { user: true } },
+      },
+    });
+
+    // If lead status changes away from CALLBACK, mark pending callbacks as completed
+    if (status && status !== "CALLBACK") {
+      await prisma.callback.updateMany({
+        where: {
+          leadId: lead.id,
+          isCompleted: false,
+        },
+        data: {
+          isCompleted: true,
+        },
+      });
+    }
+
+    // If nextContactDate is scheduled, also register a Callback in DB
+    if (nextContactDate) {
+      let finalOperatorId: string | null = lead.operatorId;
+      if (!finalOperatorId) {
+        const op = await prisma.callCenterOperator.findFirst();
+        finalOperatorId = op ? op.id : null;
+      }
+      if (finalOperatorId) {
+        await prisma.callback.create({
+          data: {
+            leadId: lead.id,
+            operatorId: finalOperatorId,
+            scheduledAt: new Date(nextContactDate),
+            note: note || "Qayta aloqa belgilandi",
+            isCompleted: false,
+          },
+        });
+      }
+    }
+
+    return NextResponse.json({ success: true, lead });
+  } catch (error: any) {
+    console.error("Lead PATCH error:", error);
+    return NextResponse.json(
+      { error: "Leadni yangilashda xatolik: " + error.message },
+      { status: 500 }
+    );
+  }
+}
+
+// Standart parollar to'plami
+const STANDARD_PASSWORDS = [
+  "study123",
+  "talim2026",
+  "alif777",
+  "student1",
+  "ilm2026",
+  "bilim123",
+];
+
+/**
+ * POST /api/v1/call-center/leads/[id]
+ * Leadni o'quvchiga aylantirish: User + Student yaratish, login/parol berish
+ */
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await req.json();
+    const { password, groupId } = body;
+
+    // 1. Lead ma'lumotlarini olish
+    const lead = await prisma.lead.findUnique({
+      where: { id },
+      include: { student: true },
+    });
+
+    if (!lead) {
+      return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
+    }
+
+    // Agar allaqachon o'quvchiga aylangan bo'lsa
+    if (lead.student) {
+      return NextResponse.json(
+        { error: "Bu lead allaqachon o'quvchiga aylantirilgan" },
+        { status: 400 }
+      );
+    }
+
+    // 2. Telefon raqamni tozalash
+    let cleanPhone = lead.phone.replace(/[^\d+]/g, "");
+    if (!cleanPhone.startsWith("+")) {
+      if (cleanPhone.startsWith("998")) {
+        cleanPhone = "+" + cleanPhone;
+      } else {
+        cleanPhone = "+998" + cleanPhone;
+      }
+    }
+
+    // 3. Parolni tanlash (berilgan yoki tasodifiy standart)
+    const selectedPassword =
+      password && STANDARD_PASSWORDS.includes(password)
+        ? password
+        : STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+
+    // 4. Mavjud foydalanuvchini tekshirish
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: cleanPhone },
+          { phone: cleanPhone.replace("+", "") },
+          { phone: lead.phone.trim() },
+        ],
+      },
+    });
+
+    const { hashPassword } = await import("@/lib/auth");
+    const hashedPassword = await hashPassword(selectedPassword);
+
+    const nameParts = lead.name.trim().split(/\s+/);
+    const firstName = nameParts[0] || "O'quvchi";
+    const lastName = nameParts.slice(1).join(" ") || "Talaba";
+
+    // Atomik tranzaksiya: barcha operatsiyalar birgalikda bajariladi yoki butunlay bekor qilinadi
+    const { student } = await prisma.$transaction(async (tx) => {
+      let user = await tx.user.findFirst({
+        where: {
+          OR: [
+            { phone: cleanPhone },
+            { phone: cleanPhone.replace("+", "") },
+            { phone: lead.phone.trim() },
+          ],
+        },
+      });
+
+      if (!user) {
+        user = await tx.user.create({
+          data: {
+            phone: cleanPhone,
+            firstName,
+            lastName,
+            password: hashedPassword,
+            role: "STUDENT",
+            isActive: true,
+          },
+        });
+      } else {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { password: hashedPassword, role: "STUDENT", isActive: true },
+        });
+      }
+
+      let student = await tx.student.findFirst({
+        where: { userId: user.id },
+      });
+
+      if (!student) {
+        student = await tx.student.create({
+          data: {
+            userId: user.id,
+            leadId: lead.id,
+          },
+        });
+      } else if (!student.leadId) {
+        student = await tx.student.update({
+          where: { id: student.id },
+          data: { leadId: lead.id },
+        });
+      }
+
+      if (groupId) {
+        const existingGroupStudent = await tx.groupStudent.findFirst({
+          where: { groupId, studentId: student.id, isActive: true },
+        });
+        if (!existingGroupStudent) {
+          await tx.groupStudent.create({
+            data: {
+              groupId,
+              studentId: student.id,
+            },
+          });
+        }
+      }
+
+      await tx.lead.update({
+        where: { id: lead.id },
+        data: { status: "REGISTERED" },
+      });
+
+      await tx.callback.updateMany({
+        where: { leadId: lead.id, isCompleted: false },
+        data: { isCompleted: true },
+      });
+
+      return { student, user };
+    });
+
+    // 8. SMS jo'natish (hozircha log)
+    const smsMessage = `Assalomu alaykum! Alif Academy'ga xush kelibsiz!\nLogin: ${cleanPhone}\nParol: ${selectedPassword}\nIlovani yuklab oling va tizimga kiring.`;
+    console.log(`[SMS] To: ${cleanPhone}`);
+    console.log(`[SMS] Message: ${smsMessage}`);
+
+    return NextResponse.json({
+      success: true,
+      login: cleanPhone,
+      password: selectedPassword,
+      studentId: student.id,
+      smsMessage,
+      smsStatus: "sent",
+    });
+  } catch (error: any) {
+    console.error("Lead to student POST error:", error);
+    return NextResponse.json(
+      { error: "Leadni o'quvchiga aylantirishda xatolik: " + error.message },
+      { status: 500 }
+    );
+  }
+}
