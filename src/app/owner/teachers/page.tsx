@@ -25,15 +25,9 @@ import {
   UserPlus
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
+import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
+import { generatePasswords } from "@/lib/passwords";
 
-const STANDARD_PASSWORDS = [
-  "study123",
-  "ustoz2026",
-  "teacher777",
-  "talim2026",
-  "ilm2026",
-  "bilim123",
-];
 
 interface TeacherData {
   id: string;
@@ -63,7 +57,8 @@ export default function TeachersPage() {
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newSpecialty, setNewSpecialty] = useState("");
-  const [newPassword, setNewPassword] = useState("study123");
+  const [newPassword, setNewPassword] = useState("");
+  const [STANDARD_PASSWORDS, setPasswordSuggestions] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [teacherMsg, setTeacherMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -74,13 +69,17 @@ export default function TeachersPage() {
     specialty: string;
   } | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [smsStatus, setSmsStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [smsStatus, setSmsStatus] = useState<SmsUiStatus>("idle");
 
   const openAddModal = () => {
     setNewName("");
     setNewPhone("");
     setNewSpecialty("");
-    setNewPassword("study123");
+    {
+      const fresh = generatePasswords(4);
+      setPasswordSuggestions(fresh);
+      setNewPassword(fresh[0]);
+    }
     setShowPassword(false);
     setCreatedTeacherResult(null);
     setTeacherMsg(null);
@@ -98,9 +97,7 @@ export default function TeachersPage() {
   const handleSendSms = async () => {
     if (!createdTeacherResult) return;
     setSmsStatus("sending");
-    setTimeout(() => {
-      setSmsStatus("sent");
-    }, 600);
+    setSmsStatus(await sendCredentialsSms(createdTeacherResult.login, createdTeacherResult.password));
   };
 
   const fetchTeachers = () => {
@@ -146,7 +143,7 @@ export default function TeachersPage() {
           lastName,
           phone: newPhone.trim(),
           specialty: newSpecialty.trim() || "Ingliz tili",
-          password: newPassword.trim() || "study123",
+          password: newPassword.trim(),
         }),
       });
 
@@ -154,7 +151,7 @@ export default function TeachersPage() {
       if (res.ok) {
         setCreatedTeacherResult({
           login: data.login || newPhone.trim(),
-          password: data.password || newPassword.trim() || "study123",
+          password: data.password || newPassword.trim(),
           name: data.teacherName || newName.trim(),
           specialty: data.specialty || newSpecialty.trim() || "Ingliz tili",
         });
@@ -473,7 +470,7 @@ export default function TeachersPage() {
                     className="w-full sm:flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
                   >
                     <Send className="w-4 h-4" />
-                    <span>{smsStatus === "sent" ? "SMS jo'natildi!" : "SMS jo'natish"}</span>
+                    <span>{smsButtonLabel(smsStatus)}</span>
                   </button>
                 </div>
 
@@ -530,7 +527,7 @@ export default function TeachersPage() {
                       type="button"
                       onClick={() => {
                         const randomPwd =
-                          STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+                          (() => { const fresh = generatePasswords(4); setPasswordSuggestions(fresh); return fresh[0]; })();
                         setNewPassword(randomPwd);
                       }}
                       className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-medium cursor-pointer"

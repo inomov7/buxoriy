@@ -30,6 +30,18 @@ interface PaymentData {
   receiptNumber: string;
 }
 
+interface PaymentOptions {
+  courses: { id: string; name: string; price: number; subscriptionDays: number }[];
+  students: {
+    id: string;
+    name: string;
+    phone: string;
+    groups: string[];
+    courseIds: string[];
+    subscriptions: { courseId: string; endDate: string }[];
+  }[];
+}
+
 export default function PaymentsPage() {
   const toast = useToast();
   const [payments, setPayments] = useState<PaymentData[]>([]);
@@ -39,10 +51,55 @@ export default function PaymentsPage() {
   const [isNewPaymentOpen, setIsNewPaymentOpen] = useState(false);
 
   // Form state
-  const [studentName, setStudentName] = useState("");
-  const [courseName, setCourseName] = useState("Ingliz tili - IELTS");
-  const [amount, setAmount] = useState("550000");
+  const [options, setOptions] = useState<PaymentOptions | null>(null);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [months, setMonths] = useState(1);
+  const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentData["method"]>("CASH");
+  const [isSaving, setIsSaving] = useState(false);
+  const [openedAt, setOpenedAt] = useState(0);
+
+  const selectedStudent = options?.students.find((s) => s.id === studentId) ?? null;
+  const studentCourses =
+    options?.courses.filter((c) => !selectedStudent?.courseIds.length || selectedStudent.courseIds.includes(c.id)) ?? [];
+  const selectedCourse = options?.courses.find((c) => c.id === courseId) ?? null;
+  const currentSub = selectedStudent?.subscriptions.find((x) => x.courseId === courseId);
+  const previewUntil = (() => {
+    if (!selectedCourse) return null;
+    const now = openedAt;
+    const base = currentSub && new Date(currentSub.endDate).getTime() > now ? new Date(currentSub.endDate).getTime() : now;
+    return new Date(base + months * selectedCourse.subscriptionDays * 86400000);
+  })();
+  const studentMatches = (options?.students ?? []).filter((s) => {
+    const q = studentQuery.trim().toLowerCase();
+    return !q || s.name.toLowerCase().includes(q) || s.phone.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "~");
+  });
+
+  const openNewPayment = () => {
+    setIsNewPaymentOpen(true);
+    setOpenedAt(Date.now());
+    setStudentQuery("");
+    setStudentId("");
+    setCourseId("");
+    setMonths(1);
+    setAmount("");
+    if (!options) {
+      fetch("/api/v1/owner/payments/options")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setOptions(d))
+        .catch(() => toast.error("O'quvchilar ro'yxatini yuklab bo'lmadi"));
+    }
+  };
+
+  const pickStudent = (id: string) => {
+    setStudentId(id);
+    const st = options?.students.find((s) => s.id === id);
+    const firstCourse = options?.courses.find((c) => !st?.courseIds.length || st.courseIds.includes(c.id));
+    setCourseId(firstCourse?.id ?? "");
+    setAmount(firstCourse ? String(firstCourse.price * months) : "");
+  };
 
   const fetchPayments = () => {
     setLoading(true);
@@ -93,26 +150,30 @@ export default function PaymentsPage() {
 
   const handleAddPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentName || !amount) return;
+    if (!studentId || !courseId || !amount || isSaving) return;
+    setIsSaving(true);
 
     try {
       const res = await fetch("/api/v1/owner/payments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          studentName,
-          courseName,
+          studentId,
+          courseId,
+          months,
           amount: parseInt(amount) || 0,
           method,
         }),
       });
 
       if (res.ok) {
+        const data = await res.json();
         fetchPayments();
-        setStudentName("");
-        setAmount("550000");
+        setOptions(null);
         setIsNewPaymentOpen(false);
-        toast.success("To'lov muvaffaqiyatli saqlandi");
+        toast.success(
+          `To'lov saqlandi (${data.receiptNumber}). Abonement ${new Date(data.subscriptionUntil).toLocaleDateString("ru-RU")} gacha`
+        );
       } else {
         const errData = await res.json();
         toast.error(errData.error || "To'lovni saqlashda xatolik yuz berdi");
@@ -120,6 +181,8 @@ export default function PaymentsPage() {
     } catch (err) {
       console.error("Payment submit error:", err);
       toast.error("Server bilan bog'lanishda xatolik yuz berdi");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -143,7 +206,7 @@ export default function PaymentsPage() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setIsNewPaymentOpen(true)}
+            onClick={openNewPayment}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-95 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -302,32 +365,97 @@ export default function PaymentsPage() {
             <form onSubmit={handleAddPayment} className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                  O&apos;quvchi ismi
+                  O&apos;quvchi
                 </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Masalan: Rayhona Salimova"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                />
+                {selectedStudent ? (
+                  <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[hsl(var(--primary))]/40 bg-[hsl(var(--primary))]/5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[hsl(var(--foreground))] truncate">{selectedStudent.name}</p>
+                      <p className="text-[11px] text-[hsl(var(--muted-foreground))] truncate">
+                        {selectedStudent.phone}{selectedStudent.groups.length ? ` · ${selectedStudent.groups.join(", ")}` : ""}
+                      </p>
+                    </div>
+                    <button type="button" onClick={() => setStudentId("")} className="text-xs font-semibold text-[hsl(var(--primary))] cursor-pointer">
+                      O&apos;zgartirish
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Ism yoki telefon bo'yicha qidirish"
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                    />
+                    <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-[hsl(var(--border))] divide-y divide-[hsl(var(--border))]">
+                      {!options ? (
+                        <p className="p-3 text-xs text-[hsl(var(--muted-foreground))]">Yuklanmoqda...</p>
+                      ) : studentMatches.length === 0 ? (
+                        <p className="p-3 text-xs text-[hsl(var(--muted-foreground))]">O&apos;quvchi topilmadi</p>
+                      ) : (
+                        studentMatches.slice(0, 30).map((st) => (
+                          <button
+                            type="button"
+                            key={st.id}
+                            onClick={() => pickStudent(st.id)}
+                            className="w-full text-left p-2.5 hover:bg-[hsl(var(--muted))] cursor-pointer"
+                          >
+                            <span className="block text-sm text-[hsl(var(--foreground))]">{st.name}</span>
+                            <span className="block text-[11px] text-[hsl(var(--muted-foreground))]">
+                              {st.phone}{st.groups.length ? ` · ${st.groups.join(", ")}` : ""}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                  Kurs
-                </label>
-                <select
-                  value={courseName}
-                  onChange={(e) => setCourseName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                >
-                  <option>Ingliz tili - IELTS</option>
-                  <option>Web Dasturlash</option>
-                  <option>Matematika - Abituriyent</option>
-                  <option>Arab tili</option>
-                </select>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Kurs</label>
+                  <select
+                    required
+                    value={courseId}
+                    disabled={!selectedStudent}
+                    onChange={(e) => {
+                      setCourseId(e.target.value);
+                      const c = options?.courses.find((x) => x.id === e.target.value);
+                      if (c) setAmount(String(c.price * months));
+                    }}
+                    className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                  >
+                    <option value="" disabled>
+                      Kursni tanlang
+                    </option>
+                    {studentCourses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {c.price.toLocaleString("ru-RU")} so&apos;m
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Oy</label>
+                  <select
+                    value={months}
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      setMonths(m);
+                      if (selectedCourse) setAmount(String(selectedCourse.price * m));
+                    }}
+                    className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                  >
+                    {[1, 2, 3, 6, 12].map((m) => (
+                      <option key={m} value={m}>
+                        {m} oy
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -337,9 +465,10 @@ export default function PaymentsPage() {
                 <input
                   type="number"
                   required
+                  min={1}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm font-mono text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none font-mono"
                 />
               </div>
 
@@ -360,6 +489,13 @@ export default function PaymentsPage() {
                 </select>
               </div>
 
+              {previewUntil && (
+                <div className="text-xs p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">
+                  Abonement <b>{previewUntil.toLocaleDateString("ru-RU")}</b> gacha uzayadi
+                  {currentSub && new Date(currentSub.endDate).getTime() > openedAt ? " (joriy muddat davomiga qo'shiladi)" : ""}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -370,9 +506,10 @@ export default function PaymentsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-90"
+                  disabled={!studentId || !courseId || !amount || isSaving}
+                  className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-90 disabled:opacity-50"
                 >
-                  To&apos;lovni tasdiqlash
+                  {isSaving ? "Saqlanmoqda..." : "To'lovni tasdiqlash"}
                 </button>
               </div>
             </form>

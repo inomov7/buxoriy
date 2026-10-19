@@ -17,7 +17,8 @@ export async function getMobileStudent(req: NextRequest) {
   if (!payload || !payload.userId || payload.role !== "student") return null;
 
   const student = await prisma.student.findFirst({
-    where: { userId: payload.userId },
+    // Bloklangan / o'chirilgan hisob tokeni ishlamasligi kerak
+    where: { userId: payload.userId, user: { isActive: true } },
     include: {
       user: true,
       groupStudents: {

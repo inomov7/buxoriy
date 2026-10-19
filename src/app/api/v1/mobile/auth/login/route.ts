@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyPassword, createToken } from "@/lib/auth";
+import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
+import { audit } from "@/lib/audit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,6 +25,11 @@ export async function POST(req: NextRequest) {
         { error: "Telefon raqam va parol kiritilishi shart" },
         { status: 400 }
       );
+    }
+
+    const blocked = loginBlocked(req, cleanPhone);
+    if (blocked) {
+      return NextResponse.json({ error: blocked }, { status: 429 });
     }
 
     const rawTrimmed = rawPhone.trim();
@@ -52,6 +59,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user) {
+      loginFailed(req, cleanPhone);
       return NextResponse.json(
         { error: "Telefon raqam yoki parol noto'g'ri" },
         { status: 401 }
@@ -61,6 +69,7 @@ export async function POST(req: NextRequest) {
     // Verify password
     const isPasswordValid = await verifyPassword(password, user.password);
     if (!isPasswordValid) {
+      loginFailed(req, cleanPhone);
       return NextResponse.json(
         { error: "Telefon raqam yoki parol noto'g'ri" },
         { status: 401 }
@@ -80,6 +89,9 @@ export async function POST(req: NextRequest) {
         },
       });
     }
+
+    loginSucceeded(cleanPhone);
+    await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: "STUDENT", channel: "mobile" } });
 
     // Update lastLoginAt
     await prisma.user.update({

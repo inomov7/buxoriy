@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { authorize } from "@/lib/api-auth";
+import { audit } from "@/lib/audit";
+import { BillingError, recordPayment } from "@/lib/billing";
+import { notifyUsers } from "@/lib/notify";
 
 export async function GET() {
   try {
@@ -49,57 +53,55 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session || !["OWNER"].includes(session.role)) {
-      return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
-    }
-    const body = await req.json();
-    const { studentName, courseName, amount, method } = body;
+    const { session, error } = await authorize(["OWNER"]);
+    if (error) return error;
 
-    if (!studentName || !amount) {
-      return NextResponse.json({ error: "O'quvchi va to'lov summasi kiritilishi shart" }, { status: 400 });
+    const body = await req.json().catch(() => ({}));
+    if (typeof body.studentId !== "string" || typeof body.courseId !== "string") {
+      return NextResponse.json({ error: "O'quvchi va kursni tanlang" }, { status: 400 });
     }
 
-    const students = await prisma.student.findMany({
-      include: { user: true },
+    const { payment, subscription, student, course } = await recordPayment({
+      studentId: body.studentId,
+      courseId: body.courseId,
+      amount: body.amount,
+      method: String(body.method || "CASH"),
+      months: Number(body.months) || 1,
+      note: typeof body.note === "string" ? body.note : null,
     });
-    const matchedStudent = students.find(
-      (s) => `${s.user.firstName} ${s.user.lastName}`.toLowerCase().includes(studentName.toLowerCase())
-    ) || students[0];
 
-    if (!matchedStudent) {
-      return NextResponse.json({ error: "Tizimda o'quvchi topilmadi" }, { status: 404 });
-    }
-
-    const courses = await prisma.course.findMany();
-    const matchedCourse = courses.find((c) => c.name.toLowerCase().includes((courseName || "").toLowerCase())) || courses[0];
-
-    if (!matchedCourse) {
-      return NextResponse.json({ error: "Tizimda kurs topilmadi" }, { status: 404 });
-    }
-
-    let provider: "CASH" | "CLICK" | "PAYME" | "BANK_CARD" | "OTHER" = "CASH";
-    if (method === "CLICK") provider = "CLICK";
-    else if (method === "PAYME") provider = "PAYME";
-    else if (method === "BANK_TRANSFER") provider = "BANK_CARD";
-    else if (method === "UZUM") provider = "OTHER";
-
-    const payment = await prisma.payment.create({
-      data: {
-        studentId: matchedStudent.id,
-        courseId: matchedCourse.id,
-        amount: Number(amount),
-        provider,
-        status: "SUCCESS",
-        paidAt: new Date(),
-        transactionId: `PAY-${Date.now().toString().slice(-6)}`,
+    await audit(session.userId, "PAYMENT_CREATE", "Payment", payment.id, {
+      newValue: {
+        student: `${student.user.firstName} ${student.user.lastName}`,
+        course: course.name,
+        amount: payment.amount,
+        provider: payment.provider,
+        receipt: payment.transactionId,
+        subscriptionUntil: subscription.endDate.toISOString(),
       },
     });
 
-    return NextResponse.json({ success: true, paymentId: payment.id }, { status: 201 });
-  } catch (error: any) {
-    console.error("Owner payment POST error:", error);
+    void notifyUsers([student.user.id], {
+      type: "PAYMENT",
+      title: "To'lov qabul qilindi",
+      body: `${course.name}: ${payment.amount.toLocaleString("ru-RU")} so'm. Abonement ${subscription.endDate.toLocaleDateString("ru-RU")} gacha.`,
+      data: { screen: "payment" },
+    }).catch((e) => console.error("Payment notify error:", e));
+
+    return NextResponse.json(
+      {
+        success: true,
+        paymentId: payment.id,
+        receiptNumber: payment.transactionId,
+        subscriptionUntil: subscription.endDate.toISOString(),
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    if (error instanceof BillingError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    console.error("Owner payments POST error:", error);
     return NextResponse.json({ error: "To'lovni saqlashda xatolik yuz berdi" }, { status: 500 });
   }
 }
-

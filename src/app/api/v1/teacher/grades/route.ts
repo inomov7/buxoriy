@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { notifyUsers } from "@/lib/notify";
 import { canAccessGroup, forbidden, groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
@@ -132,6 +133,13 @@ export async function POST(req: NextRequest) {
         lesson: { include: { group: true } },
       },
     });
+
+    void notifyUsers([created.student.userId], {
+      type: "GRADE",
+      title: "Yangi baho",
+      body: `${created.lesson.group.name}: ${gradeValue} ball${comment ? ` — ${comment}` : ""}`,
+      data: { screen: "grades" },
+    }).catch((e) => console.error("Grade notify error:", e));
 
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { notifyUsers } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden, groupScope } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
@@ -170,17 +171,17 @@ export async function POST(req: NextRequest) {
         .filter(Boolean);
 
       if (studentUsers.length > 0) {
-        await prisma.notification.createMany({
-          data: studentUsers.map((u) => ({
-            userId: u!.id,
-            type: "HOMEWORK" as const,
-            title: isQuiz ? "Yangi Test topshirig'i" : "Yangi uyga vazifa",
+        await notifyUsers(
+          studentUsers.map((u) => u!.id),
+          {
+            type: "HOMEWORK",
+            title: isQuiz ? "Yangi test topshirig'i" : "Yangi uyga vazifa",
             body: isQuiz
               ? `"${created.group.name}" guruhida yangi test: ${title} (${quizQuestions.length} ta savol). Muddat: ${formattedDeadline}`
               : `"${created.group.name}" guruhida yangi vazifa: ${title}. Muddat: ${formattedDeadline}`,
-            data: { homeworkId: created.id, groupId: created.groupId, isQuiz },
-          })),
-        });
+            data: { screen: "quiz", homeworkId: created.id, groupId: created.groupId },
+          }
+        );
       }
     } catch (notifError) {
       console.error("Error creating notifications for homework:", notifError);

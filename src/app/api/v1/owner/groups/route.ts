@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { audit } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 
 export async function GET() {
@@ -89,6 +90,8 @@ export async function POST(req: NextRequest) {
         status: "ACTIVE",
       },
     });
+
+    await audit(session.userId, "GROUP_CREATE", "Group", group.id, { newValue: { name: group.name } });
 
     return NextResponse.json({ success: true, groupId: group.id }, { status: 201 });
   } catch (error: any) {

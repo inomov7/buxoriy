@@ -36,6 +36,7 @@ import {
 import { StatCard } from "@/components/shared/stat-card";
 import { useDragAutoScroll } from "@/lib/use-drag-auto-scroll";
 import { useToast } from "@/components/shared/toast";
+import { generatePasswords } from "@/lib/passwords";
 
 type LeadStatus =
   | "UNREVIEWED"
@@ -54,15 +55,6 @@ type LeadStatus =
   | "REJECTED";
 
 // Standart parollar to'plami (Call center o'quvchiga berishi uchun)
-export const STANDARD_PASSWORDS = [
-  "study123",
-  "talim2026",
-  "alif777",
-  "student1",
-  "ilm2026",
-  "bilim123",
-  "akademik2026",
-];
 
 interface Lead {
   id: string;
@@ -409,7 +401,8 @@ export default function CallCenterLeadsPage() {
   const isDraggingRef = useRef(false);
 
   // Convert lead to student state (login/parol berish va SMS)
-  const [chosenPassword, setChosenPassword] = useState<string>("study123");
+  const [chosenPassword, setChosenPassword] = useState<string>("");
+  const [STANDARD_PASSWORDS, setPasswordSuggestions] = useState<string[]>([]);
   const [isConverting, setIsConverting] = useState(false);
   const [convertResult, setConvertResult] = useState<{
     login: string;
@@ -424,6 +417,11 @@ export default function CallCenterLeadsPage() {
     if (selectedDetailLead) {
       setDetailNoteInput(selectedDetailLead.lastCallNote || "");
       setConvertResult(null);
+      {
+        const fresh = generatePasswords(4);
+        setPasswordSuggestions(fresh);
+        setChosenPassword(fresh[0]);
+      }
       setCopiedLogin(false);
       setCopiedPass(false);
     }
@@ -587,7 +585,7 @@ export default function CallCenterLeadsPage() {
         setConvertResult({
           login: data.login,
           password: data.password,
-          smsStatus: data.smsStatus || "sent",
+          smsStatus: data.smsStatus || "failed",
           smsMessage: data.smsMessage || "",
         });
         setLeads((prev) =>
@@ -2470,7 +2468,14 @@ export default function CallCenterLeadsPage() {
                   <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5 animate-fade-in">
                     <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>O&apos;quvchi hisobi yaratildi va SMS xabarnomasi yuborildi!</span>
+                      <span>
+                        O&apos;quvchi hisobi yaratildi
+                        {convertResult.smsStatus === "sent"
+                          ? " va SMS yuborildi!"
+                          : convertResult.smsStatus === "skipped"
+                            ? " — SMS xizmati sozlanmagan, login/parolni qo'lda bering"
+                            : " — SMS yuborilmadi, login/parolni qo'lda bering"}
+                      </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2525,12 +2530,14 @@ export default function CallCenterLeadsPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            const randomPass = STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+                            const fresh = generatePasswords(4);
+                          setPasswordSuggestions(fresh);
+                          const randomPass = fresh[0];
                             setChosenPassword(randomPass);
                           }}
                           className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
                         >
-                          🎲 Tasodifiy tanlash
+                          🎲 Yangi parollar
                         </button>
                       </div>
 

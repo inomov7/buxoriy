@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
 
 export async function GET() {
@@ -92,7 +94,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const finalPassword = password?.trim() || "study123";
+    const providedPassword = typeof password === "string" ? password.trim() : "";
+    const weak = providedPassword ? passwordProblem(providedPassword) : null;
+    if (weak) {
+      return NextResponse.json({ error: weak }, { status: 400 });
+    }
+    const finalPassword = providedPassword || generatePassword();
     const hashedPassword = await hashPassword(finalPassword);
 
     const user = await prisma.user.create({
@@ -111,6 +118,10 @@ export async function POST(req: NextRequest) {
         userId: user.id,
         specialty: specialty?.trim() || "Ingliz tili",
       },
+    });
+
+    await audit(session.userId, "TEACHER_CREATE", "Teacher", teacher.id, {
+      newValue: { name: `${firstName} ${lastName}`, phone },
     });
 
     return NextResponse.json(

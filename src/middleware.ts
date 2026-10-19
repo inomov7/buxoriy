@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth";
 
-const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student"];
+const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account"];
 
 const ROLE_PATHS: Record<string, string> = {
   OWNER: "/owner",

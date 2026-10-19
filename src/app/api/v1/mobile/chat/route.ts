@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
-import { isOwnAudioUrl } from "@/lib/uploads";
+import { ChatInputError, createChatMessage } from "@/lib/chat";
+import { notifyChatMessage } from "@/lib/notify";
 
 export async function GET(req: NextRequest) {
   try {
@@ -93,60 +94,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Guruh topilmadi" }, { status: 404 });
     }
 
-    const content = body.content || "";
-    const type = body.type || "text";
-    const attachmentUrl = body.attachmentUrl || body.attachment_url || null;
-    const audioDuration = body.audioDuration || body.audio_duration || null;
-
-    // Faqat o'zimizning upload endpoint bergan audio havolalari (tashqi URL / javascript: emas)
-    if (attachmentUrl && (typeof attachmentUrl !== "string" || !isOwnAudioUrl(attachmentUrl))) {
-      return NextResponse.json({ error: "Biriktirilgan fayl havolasi noto'g'ri" }, { status: 400 });
-    }
-
-    if (!content.trim() && !attachmentUrl) {
-      return NextResponse.json({ error: "Xabar matni yoki fayli bo'sh bo'lishi mumkin emas" }, { status: 400 });
-    }
-
-    let chatRoom = await prisma.chatRoom.findUnique({
-      where: { groupId: group.id },
-    });
-
+    let chatRoom = await prisma.chatRoom.findUnique({ where: { groupId: group.id } });
     if (!chatRoom) {
-      chatRoom = await prisma.chatRoom.create({
-        data: { groupId: group.id },
-      });
+      chatRoom = await prisma.chatRoom.create({ data: { groupId: group.id } });
     }
 
-    const isAudio = type === "audio" || content.startsWith("🎤") || Boolean(audioDuration);
-    const isImage = type === "image";
-    const prismaType = isAudio ? "AUDIO" : (isImage ? "IMAGE" : "TEXT");
-
-    const message = await prisma.message.create({
-      data: {
+    const audioDuration = body.audioDuration ?? body.audio_duration ?? null;
+    let message;
+    try {
+      message = await createChatMessage({
         chatRoomId: chatRoom.id,
         senderId: student.userId,
-        content: content.trim() || (isAudio ? `🎤 Ovozli xabar (${audioDuration || 15}s)` : "Fayl"),
-        type: prismaType,
-        ...(attachmentUrl
-          ? {
-              attachments: {
-                create: [
-                  {
-                    url: attachmentUrl,
-                    name: isAudio ? "voice.m4a" : "attachment",
-                    type: isAudio ? "audio/m4a" : "application/octet-stream",
-                    size: audioDuration || 0,
-                  },
-                ],
-              },
-            }
-          : {}),
-      },
-      include: { 
-        sender: true,
-        attachments: true,
-      },
-    });
+        content: body.content,
+        attachmentUrl: body.attachmentUrl || body.attachment_url,
+        audioDuration,
+      });
+    } catch (e) {
+      if (e instanceof ChatInputError) {
+        return NextResponse.json({ error: e.message }, { status: 400 });
+      }
+      throw e;
+    }
+    const isAudio = message.type === "AUDIO";
+    const isImage = message.type === "IMAGE";
+
+    void notifyChatMessage(message).catch((e) => console.error("Chat notify error:", e));
 
     return NextResponse.json({
       id: message.id,
@@ -158,12 +130,12 @@ export async function POST(req: NextRequest) {
       type: isAudio ? "audio" : (isImage ? "image" : "text"),
       attachment_url: message.attachments[0]?.url || null,
       attachment_name: message.attachments[0]?.name || null,
-      audio_duration: audioDuration,
+      audio_duration: isAudio ? message.attachments[0]?.size ?? null : null,
       timestamp: message.createdAt.toISOString(),
       is_read: true,
       is_me: true,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Post chat error:", error);
     return NextResponse.json({ error: "Xabar yuborishda xatolik" }, { status: 500 });
   }

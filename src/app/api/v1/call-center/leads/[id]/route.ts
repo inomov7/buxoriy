@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { getSession } from "@/lib/auth";
+import { sendSms, smsStatusLabel } from "@/lib/sms";
 
 class LeadConversionError extends Error {}
 
@@ -120,15 +123,6 @@ export async function PATCH(
 }
 
 // Standart parollar to'plami
-const STANDARD_PASSWORDS = [
-  "study123",
-  "talim2026",
-  "alif777",
-  "student1",
-  "ilm2026",
-  "bilim123",
-];
-
 /**
  * POST /api/v1/call-center/leads/[id]
  * Leadni o'quvchiga aylantirish: User + Student yaratish, login/parol berish
@@ -138,6 +132,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
+      return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
+    }
     const { id } = await params;
     const body = await req.json();
     const { password, groupId } = body;
@@ -171,10 +169,8 @@ export async function POST(
     }
 
     // 3. Parolni tanlash (berilgan yoki tasodifiy standart)
-    const selectedPassword =
-      password && STANDARD_PASSWORDS.includes(password)
-        ? password
-        : STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+    const requested = typeof password === "string" ? password.trim() : "";
+    const selectedPassword = requested && !passwordProblem(requested) ? requested : generatePassword();
 
     // 4. Mavjud foydalanuvchini tekshirish
     const user = await prisma.user.findFirst({
@@ -273,10 +269,16 @@ export async function POST(
       return { student, user };
     });
 
-    // 8. SMS jo'natish (hozircha log)
+    // 8. Login/parolni SMS orqali yuborish (parol logga yozilmaydi)
     const smsMessage = `Assalomu alaykum! Alif Academy'ga xush kelibsiz!\nLogin: ${cleanPhone}\nParol: ${selectedPassword}\nIlovani yuklab oling va tizimga kiring.`;
-    console.log(`[SMS] To: ${cleanPhone}`);
-    console.log(`[SMS] Message: ${smsMessage}`);
+    const sms = await sendSms(cleanPhone, smsMessage, {
+      purpose: "credentials",
+      sentById: session.userId,
+    });
+
+    await audit(session.userId, "LEAD_CONVERT", "Lead", lead.id, {
+      newValue: { name: lead.name, phone: cleanPhone, studentId: student.id, sms: sms.status },
+    });
 
     return NextResponse.json({
       success: true,
@@ -284,7 +286,8 @@ export async function POST(
       password: selectedPassword,
       studentId: student.id,
       smsMessage,
-      smsStatus: "sent",
+      smsStatus: smsStatusLabel(sms.status),
+      smsError: sms.error ?? null,
     });
   } catch (error) {
     if (error instanceof LeadConversionError) {

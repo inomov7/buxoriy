@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { notifyUsers } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
@@ -203,8 +204,16 @@ export async function POST(req: NextRequest) {
     let savedAttendanceCount = 0;
     let savedGradeCount = 0;
 
+    // Faqat shu guruh o'quvchilari
+    const members = await prisma.groupStudent.findMany({
+      where: { groupId: group.id },
+      select: { studentId: true, student: { select: { userId: true } } },
+    });
+    const memberUser = new Map(members.map((m) => [m.studentId, m.student.userId]));
+    const gradedUsers: { userId: string; grade: number }[] = [];
+
     for (const rec of records) {
-      if (!rec.studentId) continue;
+      if (!rec.studentId || !memberUser.has(rec.studentId)) continue;
 
       const attStatus =
         rec.status === "ABSENT" ? "ABSENT" : rec.status === "LATE" ? "LATE" : "PRESENT";
@@ -262,6 +271,7 @@ export async function POST(req: NextRequest) {
           });
         }
         savedGradeCount++;
+        gradedUsers.push({ userId: memberUser.get(rec.studentId)!, grade: numericGrade });
       } else if (attStatus === "ABSENT") {
         // If marked absent, remove any previously assigned grade for this lesson
         await prisma.grade.deleteMany({
@@ -271,6 +281,15 @@ export async function POST(req: NextRequest) {
           },
         });
       }
+    }
+
+    for (const g of gradedUsers) {
+      void notifyUsers([g.userId], {
+        type: "GRADE",
+        title: "Yangi baho",
+        body: `${group.name}: jonli darsdagi bahoyingiz — ${g.grade}`,
+        data: { screen: "grades" },
+      }).catch((e) => console.error("Grade notify error:", e));
     }
 
     return NextResponse.json({

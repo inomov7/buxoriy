@@ -21,6 +21,17 @@ export async function authorize(roles: StaffRole[]): Promise<AuthResult> {
       error: NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 }),
     };
   }
+  // JWT holatsiz — bloklangan xodim eski tokeni bilan kira olmasligi uchun bazadan tekshiramiz
+  const active = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { isActive: true, role: true },
+  });
+  if (!active?.isActive || active.role !== session.role) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Hisob faol emas" }, { status: 401 }),
+    };
+  }
   if (!roles.includes(session.role as StaffRole)) {
     return {
       session: null,

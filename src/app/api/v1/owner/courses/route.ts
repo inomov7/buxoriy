@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getCenterSettings } from "@/lib/center";
+import { audit } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
 
 export async function GET() {
@@ -76,9 +78,13 @@ export async function POST(req: NextRequest) {
         subjectId: subject.id,
         price: Number(price),
         description: description || "",
-        subscriptionDays: Number(subscriptionDays) || 30,
+        subscriptionDays: Number(subscriptionDays) || (await getCenterSettings()).defaultSubscriptionDays,
         isActive: true,
       },
+    });
+
+    await audit(session.userId, "COURSE_CREATE", "Course", course.id, {
+      newValue: { name: course.name, price: course.price },
     });
 
     return NextResponse.json({ success: true, courseId: course.id }, { status: 201 });

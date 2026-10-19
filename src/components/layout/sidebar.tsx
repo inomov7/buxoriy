@@ -15,6 +15,7 @@ import {
   CalendarClock,
   BarChart3,
   MessageSquare,
+  Megaphone,
   ScrollText,
   Settings,
   PhoneCall,
@@ -63,6 +64,7 @@ const ownerNavItems: NavItem[] = [
   { title: "Abonementlar", href: "/owner/subscriptions", icon: <CalendarClock className="w-5 h-5" /> },
   { title: "Statistika", href: "/owner/statistics", icon: <BarChart3 className="w-5 h-5" /> },
   { title: "Chat monitoring", href: "/owner/chat-monitoring", icon: <MessageSquare className="w-5 h-5" /> },
+  { title: "E'lonlar va SMS", href: "/owner/announcements", icon: <Megaphone className="w-5 h-5" /> },
   { title: "Faoliyat tarixi", href: "/owner/audit-logs", icon: <ScrollText className="w-5 h-5" /> },
   { title: "Sozlamalar", href: "/owner/settings", icon: <Settings className="w-5 h-5" /> },
 ];

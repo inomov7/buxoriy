@@ -10,12 +10,10 @@ import {
   Loader2, 
   MessageSquare,
   Sparkles,
-  Mic,
-  Play,
-  Volume2,
 } from "lucide-react";
 import { QuizResultsModal } from "@/components/chat/quiz-results-modal";
 import { QuizChatCard, isQuizOrHomeworkMessage } from "@/components/chat/quiz-chat-card";
+import { AttachImageButton, ChatAttachment } from "@/components/chat/chat-attachment";
 
 interface ChatRoom {
   id: string;
@@ -36,6 +34,9 @@ interface MessageItem {
   isAdmin: boolean;
   isTeacher: boolean;
   content: string;
+  type?: string;
+  attachmentUrl?: string | null;
+  audioDuration?: number | null;
   time: string;
   createdAt: string;
 }
@@ -166,6 +167,20 @@ export default function TeacherChatPage() {
     } finally {
       setIsSending(false);
     }
+  };
+
+  const sendAttachment = async (url: string) => {
+    if (!selectedRoom) return;
+    const res = await fetch(`/api/v1/teacher/chats/${selectedRoom.id}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attachmentUrl: url }),
+    });
+    if (!res.ok) throw new Error("Rasmni yuborib bo'lmadi");
+    const newMsg = await res.json();
+    setMessages((prev) => [...prev, newMsg]);
+    setTimeout(scrollToBottom, 50);
+    fetchRooms();
   };
 
   const filteredRooms = rooms.filter(
@@ -364,37 +379,13 @@ export default function TeacherChatPage() {
                       onOpenResults={handleOpenResults}
                       groupQuizzes={groupHomeworks}
                     />
-                  ) : msg.content.startsWith("🎤") || msg.content.includes("Ovozli xabar") ? (
-                    <div
-                      className={`p-3.5 rounded-2xl flex items-center gap-3 border shadow-xs max-w-sm ${
-                        msg.isTeacher
-                          ? "rounded-tr-sm bg-blue-600 text-white border-blue-500/30"
-                          : "rounded-tl-sm bg-card border-border text-foreground"
-                      }`}
-                    >
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                        msg.isTeacher ? "bg-white text-blue-600" : "bg-blue-600 text-white"
-                      }`}>
-                        <Mic className="w-5 h-5" />
-                      </div>
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="text-xs font-bold flex items-center justify-between gap-2">
-                          <span className="truncate">{msg.content.replace(/^🎤\s*/, "")}</span>
-                          <span className="text-[10px] opacity-75 shrink-0">Ovozli xabar</span>
-                        </div>
-                        <div className="flex items-center gap-1 h-3.5">
-                          {[6, 12, 18, 10, 16, 22, 14, 8, 16, 20, 12, 14, 18, 8, 12, 20, 10, 14].map((h, i) => (
-                            <div
-                              key={i}
-                              style={{ height: `${h}px` }}
-                              className={`w-1 rounded-full ${
-                                msg.isTeacher ? "bg-white/60" : "bg-blue-600/60"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+                  ) : msg.attachmentUrl ? (
+                    <ChatAttachment
+                      type={msg.type}
+                      url={msg.attachmentUrl}
+                      mine={msg.isTeacher}
+                      audioDuration={msg.audioDuration}
+                    />
                   ) : (
                     <div
                       className={`p-3.5 rounded-2xl text-xs whitespace-pre-wrap ${
@@ -415,6 +406,7 @@ export default function TeacherChatPage() {
           </div>
 
           <form onSubmit={handleSend} className="pt-3 border-t border-[hsl(var(--border))] flex items-center gap-2">
+            <AttachImageButton onUploaded={sendAttachment} disabled={!selectedRoom} />
             <input
               type="text"
               placeholder="Guruhga xabar yozish..."

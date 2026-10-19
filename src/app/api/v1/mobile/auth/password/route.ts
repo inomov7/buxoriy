@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { hashPassword, verifyPassword } from "@/lib/auth";
+import { passwordProblem } from "@/lib/passwords";
+import { audit } from "@/lib/audit";
 
 /** O'quvchi o'z parolini almashtiradi (joriy parolni tasdiqlash bilan). */
 export async function POST(req: NextRequest) {
@@ -15,11 +17,9 @@ export async function POST(req: NextRequest) {
     const current = typeof body.current_password === "string" ? body.current_password : "";
     const next = typeof body.new_password === "string" ? body.new_password : "";
 
-    if (next.length < 6 || next.length > 128) {
-      return NextResponse.json(
-        { error: "Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak" },
-        { status: 400 }
-      );
+    const weak = passwordProblem(next);
+    if (weak) {
+      return NextResponse.json({ error: weak }, { status: 400 });
     }
 
     const valid = await verifyPassword(current, student.user.password);
@@ -31,6 +31,8 @@ export async function POST(req: NextRequest) {
       where: { id: student.user.id },
       data: { password: await hashPassword(next) },
     });
+
+    await audit(student.user.id, "PASSWORD_CHANGE", "User", student.user.id);
 
     return NextResponse.json({ success: true });
   } catch (error) {

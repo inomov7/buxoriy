@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { notifyGroupStudents } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
@@ -191,6 +192,14 @@ export async function POST(req: NextRequest) {
         },
       });
     }
+
+    // O'quvchilarga: "Jonli dars boshlandi"
+    void notifyGroupStudents(group.id, {
+      type: "VIDEO_LESSON",
+      title: "Jonli dars boshlandi 🔴",
+      body: `${teacher.user.firstName} ${teacher.user.lastName} "${group.name}" guruhida efirni boshladi. Qo'shiling!`,
+      data: { screen: "live", room: decodedRoom },
+    }).catch((e) => console.error("Live notify error:", e));
 
     return NextResponse.json({
       success: true,

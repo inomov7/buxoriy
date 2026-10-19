@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { authorize, canAccessChatRoom, forbidden } from "@/lib/api-auth";
+import { ChatInputError, createChatMessage, serializeStaffMessage, staffMessageInclude } from "@/lib/chat";
+import { notifyChatMessage } from "@/lib/notify";
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> }
 ) {
   try {
@@ -13,56 +15,14 @@ export async function GET(
     if (!(await canAccessChatRoom(session, roomId))) return forbidden();
 
     const messages = await prisma.message.findMany({
-      where: { chatRoomId: roomId },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            role: true,
-            avatar: true,
-          },
-        },
-      },
+      where: { chatRoomId: roomId, isDeleted: false },
+      include: staffMessageInclude,
       orderBy: { createdAt: "asc" },
     });
-
-    const formatted = messages.map((m) => {
-      const isAdmin = m.sender.role === "OWNER";
-      const isTeacher = m.sender.role === "TEACHER";
-
-      let senderDisplayName = `${m.sender.firstName} ${m.sender.lastName}`;
-      if (isAdmin) {
-        senderDisplayName = "👑 Markaz Ma'muriyati (Admin)";
-      } else if (isTeacher) {
-        senderDisplayName = `${m.sender.firstName} ${m.sender.lastName} (Ustoz)`;
-      }
-
-      return {
-        id: m.id,
-        chatRoomId: m.chatRoomId,
-        senderId: m.senderId,
-        senderName: senderDisplayName,
-        senderRole: m.sender.role,
-        isAdmin,
-        isTeacher,
-        content: m.content,
-        time: new Date(m.createdAt).toLocaleTimeString("uz-UZ", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        createdAt: m.createdAt.toISOString(),
-      };
-    });
-
-    return NextResponse.json(formatted);
-  } catch (error: any) {
-    console.error("Fetch chat messages error:", error);
-    return NextResponse.json(
-      { error: "Xabarlarni yuklashda xatolik yuz berdi" },
-      { status: 500 }
-    );
+    return NextResponse.json(messages.map(serializeStaffMessage));
+  } catch (error) {
+    console.error("Chat messages GET error:", error);
+    return NextResponse.json({ error: "Xabarlarni yuklashda xatolik yuz berdi" }, { status: 500 });
   }
 }
 
@@ -75,69 +35,25 @@ export async function POST(
     if (error) return error;
     const { roomId } = await params;
     if (!(await canAccessChatRoom(session, roomId))) return forbidden();
+
     const body = await req.json().catch(() => ({}));
-    const content = (body.content || "").trim();
-
-    if (!content) {
-      return NextResponse.json(
-        { error: "Xabar matni bo'sh bo'lishi mumkin emas" },
-        { status: 400 }
-      );
-    }
-
-    const senderId = session.userId;
-
-    const message = await prisma.message.create({
-      data: {
-        chatRoomId: roomId,
-        senderId,
-        content,
-      },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            role: true,
-            avatar: true,
-          },
-        },
-      },
+    const message = await createChatMessage({
+      chatRoomId: roomId,
+      senderId: session.userId,
+      content: body.content,
+      attachmentUrl: body.attachmentUrl,
+      audioDuration: body.audioDuration,
     });
 
-    const isAdmin = message.sender.role === "OWNER";
-    const isTeacher = message.sender.role === "TEACHER";
-    let senderDisplayName = `${message.sender.firstName} ${message.sender.lastName}`;
-    if (isAdmin) {
-      senderDisplayName = "👑 Markaz Ma'muriyati (Admin)";
-    } else if (isTeacher) {
-      senderDisplayName = `${message.sender.firstName} ${message.sender.lastName} (Ustoz)`;
-    }
+    // O'quvchilarga push bildirishnoma (fon rejimida, javobni kutdirmaydi)
+    void notifyChatMessage(message).catch((e) => console.error("Chat notify error:", e));
 
-    return NextResponse.json(
-      {
-        id: message.id,
-        chatRoomId: message.chatRoomId,
-        senderId: message.senderId,
-        senderName: senderDisplayName,
-        senderRole: message.sender.role,
-        isAdmin,
-        isTeacher,
-        content: message.content,
-        time: new Date(message.createdAt).toLocaleTimeString("uz-UZ", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        createdAt: message.createdAt.toISOString(),
-      },
-      { status: 201 }
-    );
-  } catch (error: any) {
-    console.error("Send message error:", error);
-    return NextResponse.json(
-      { error: "Xabar yuborishda xatolik yuz berdi" },
-      { status: 500 }
-    );
+    return NextResponse.json(serializeStaffMessage(message), { status: 201 });
+  } catch (error) {
+    if (error instanceof ChatInputError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    console.error("Chat message POST error:", error);
+    return NextResponse.json({ error: "Xabar yuborishda xatolik yuz berdi" }, { status: 500 });
   }
 }

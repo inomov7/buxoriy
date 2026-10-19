@@ -6,19 +6,21 @@ import { User, Phone, Mail, Award, BookOpen, Star, Save, CheckCircle2 } from "lu
 export default function TeacherProfilePage() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [specialty, setSpecialty] = useState("IELTS & General English");
-  const [bio, setBio] = useState("Xalqaro tajribaga ega sertifikatlangan o'qituvchi.");
+  const [specialty, setSpecialty] = useState("");
+  const [bio, setBio] = useState("");
   const [isSaved, setIsSaved] = useState(false);
 
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   useEffect(() => {
-    fetch("/api/v1/auth/me")
-      .then((res) => res.json())
+    fetch("/api/v1/teacher/profile")
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data.success && data.data) {
-          const user = data.data;
-          setFullName(`${user.firstName} ${user.lastName}`);
-          setPhone(user.phone || "");
-        }
+        if (!data) return;
+        setFullName(`${data.firstName} ${data.lastName}`.trim());
+        setPhone(data.phone || "");
+        setSpecialty(data.specialty || "");
+        setBio(data.bio || "");
       })
       .catch((err) => console.error("Error fetching teacher profile:", err));
   }, []);
@@ -32,10 +34,22 @@ export default function TeacherProfilePage() {
         .slice(0, 2)
     : "TQ";
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+    setSaveError(null);
+    const [firstName, ...rest] = fullName.trim().split(/\s+/);
+    const res = await fetch("/api/v1/teacher/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName, lastName: rest.join(" "), specialty, bio }),
+    }).catch(() => null);
+    if (res?.ok) {
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } else {
+      const data = await res?.json().catch(() => ({}));
+      setSaveError(data?.error || "Saqlashda xatolik yuz berdi");
+    }
   };
 
   return (
@@ -85,7 +99,8 @@ export default function TeacherProfilePage() {
               <input
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                readOnly
+                title="Telefon raqam — login. O'zgartirish uchun administratorga murojaat qiling"
                 className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
               />
             </div>
@@ -116,6 +131,7 @@ export default function TeacherProfilePage() {
           </div>
         </div>
 
+        {saveError && <p className="text-sm text-red-600">{saveError}</p>}
         <button
           type="submit"
           className="flex items-center gap-2 px-6 py-3 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-95 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer"

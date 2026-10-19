@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
 
 /**
@@ -106,7 +108,12 @@ export async function POST(
       }
     }
 
-    const finalPassword = password?.trim() || "study123";
+    const providedPassword = typeof password === "string" ? password.trim() : "";
+    const weak = providedPassword ? passwordProblem(providedPassword) : null;
+    if (weak) {
+      return NextResponse.json({ error: weak }, { status: 400 });
+    }
+    const finalPassword = providedPassword || generatePassword();
 
     // Foydalanuvchini topish
     let user = await prisma.user.findFirst({
@@ -191,8 +198,9 @@ export async function POST(
       });
     }
 
-    // Audit log yoki console
-    console.log(`[Group Student Added] Group: ${group.name}, Student: ${user.firstName} ${user.lastName}, Login: ${user.phone}, Password: ${finalPassword}`);
+    await audit(session.userId, "GROUP_STUDENT_ADD", "Group", group.id, {
+      newValue: { group: group.name, student: `${user.firstName} ${user.lastName}`, phone: user.phone },
+    });
 
     return NextResponse.json({
       success: true,
@@ -241,6 +249,8 @@ export async function DELETE(
       where: { groupId, studentId, isActive: true },
       data: { isActive: false, leftAt: new Date() },
     });
+
+    await audit(session.userId, "GROUP_STUDENT_REMOVE", "Group", groupId, { newValue: { studentId } });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

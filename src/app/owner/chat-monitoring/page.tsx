@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { QuizResultsModal } from "@/components/chat/quiz-results-modal";
 import { QuizChatCard, isQuizOrHomeworkMessage } from "@/components/chat/quiz-chat-card";
+import { AttachImageButton, ChatAttachment } from "@/components/chat/chat-attachment";
 
 interface ChatRoom {
   id: string;
@@ -43,6 +44,9 @@ interface MessageItem {
   isAdmin: boolean;
   isTeacher: boolean;
   content: string;
+  type?: string;
+  attachmentUrl?: string | null;
+  audioDuration?: number | null;
   time: string;
   createdAt: string;
 }
@@ -185,6 +189,20 @@ function ChatMonitoringContent() {
     } finally {
       setIsSending(false);
     }
+  };
+
+  const sendAttachment = async (url: string) => {
+    if (!selectedRoom) return;
+    const res = await fetch(`/api/v1/owner/chats/${selectedRoom.id}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attachmentUrl: url }),
+    });
+    if (!res.ok) throw new Error("Rasmni yuborib bo'lmadi");
+    const newMsg = await res.json();
+    setMessages((prev) => [...prev, newMsg]);
+    setTimeout(scrollToBottom, 50);
+    fetchRooms();
   };
 
   const filteredRooms = rooms.filter(
@@ -391,6 +409,13 @@ function ChatMonitoringContent() {
                       onOpenResults={handleOpenResults}
                       groupQuizzes={groupHomeworks}
                     />
+                  ) : msg.attachmentUrl ? (
+                    <ChatAttachment
+                      type={msg.type}
+                      url={msg.attachmentUrl}
+                      mine={msg.isAdmin}
+                      audioDuration={msg.audioDuration}
+                    />
                   ) : (
                     <div
                       className={`p-3.5 rounded-2xl text-xs whitespace-pre-wrap ${
@@ -410,6 +435,7 @@ function ChatMonitoringContent() {
 
           {/* Admin Chat Input Form */}
           <form onSubmit={handleSendMessage} className="pt-3 border-t border-[hsl(var(--border))] flex items-center gap-2">
+            <AttachImageButton onUploaded={sendAttachment} disabled={!selectedRoom} />
             <div className="relative flex-1">
               <input
                 type="text"

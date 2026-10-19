@@ -27,6 +27,8 @@ import {
   UserPlus
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
+import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
+import { generatePasswords } from "@/lib/passwords";
 
 interface StudentData {
   id: string;
@@ -42,14 +44,6 @@ interface StudentData {
   attendanceRate: number;
 }
 
-const STANDARD_PASSWORDS = [
-  "study123",
-  "talim2026",
-  "alif777",
-  "student1",
-  "ilm2026",
-  "bilim123",
-];
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<StudentData[]>([]);
@@ -62,12 +56,13 @@ export default function StudentsPage() {
   // Form state
   const [newFullName, setNewFullName] = useState("");
   const [newPhone, setNewPhone] = useState("");
-  const [newPassword, setNewPassword] = useState("study123");
+  const [newPassword, setNewPassword] = useState("");
+  const [STANDARD_PASSWORDS, setPasswordSuggestions] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [smsStatus, setSmsStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [smsStatus, setSmsStatus] = useState<SmsUiStatus>("idle");
   const [studentMsg, setStudentMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [createdStudentResult, setCreatedStudentResult] = useState<{
     login: string;
@@ -114,7 +109,11 @@ export default function StudentsPage() {
   const openAddModal = () => {
     setNewFullName("");
     setNewPhone("");
-    setNewPassword("study123");
+    {
+      const fresh = generatePasswords(4);
+      setPasswordSuggestions(fresh);
+      setNewPassword(fresh[0]);
+    }
     setShowPassword(false);
     setSelectedGroupId(availableGroups[0]?.id || "");
     setCreatedStudentResult(null);
@@ -133,9 +132,7 @@ export default function StudentsPage() {
   const handleSendSms = async () => {
     if (!createdStudentResult) return;
     setSmsStatus("sending");
-    setTimeout(() => {
-      setSmsStatus("sent");
-    }, 600);
+    setSmsStatus(await sendCredentialsSms(createdStudentResult.login, createdStudentResult.password));
   };
 
   const handleAddStudent = async (e: React.FormEvent) => {
@@ -157,7 +154,7 @@ export default function StudentsPage() {
           firstName,
           lastName,
           phone: newPhone.trim(),
-          password: newPassword.trim() || "study123",
+          password: newPassword.trim(),
           groupId: selectedGroupId || undefined,
         }),
       });
@@ -167,7 +164,7 @@ export default function StudentsPage() {
         const grp = availableGroups.find((g) => g.id === selectedGroupId);
         setCreatedStudentResult({
           login: data.login || newPhone.trim(),
-          password: data.password || newPassword.trim() || "study123",
+          password: data.password || newPassword.trim(),
           name: data.studentName || newFullName.trim(),
           groupName: grp?.name || "Biriktirilmagan",
         });
@@ -552,7 +549,7 @@ export default function StudentsPage() {
                     className="w-full sm:flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
                   >
                     <Send className="w-4 h-4" />
-                    <span>{smsStatus === "sent" ? "SMS jo'natildi!" : "SMS jo'natish"}</span>
+                    <span>{smsButtonLabel(smsStatus)}</span>
                   </button>
                 </div>
 
@@ -609,7 +606,7 @@ export default function StudentsPage() {
                       type="button"
                       onClick={() => {
                         const randomPwd =
-                          STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+                          (() => { const fresh = generatePasswords(4); setPasswordSuggestions(fresh); return fresh[0]; })();
                         setNewPassword(randomPwd);
                       }}
                       className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-medium cursor-pointer"

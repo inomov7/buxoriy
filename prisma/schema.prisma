@@ -22,32 +22,36 @@ enum SystemRole {
 }
 
 model User {
-  id          String     @id @default(cuid())
-  phone       String     @unique
-  password    String
-  firstName   String
-  lastName    String
-  avatar      String?
-  role        SystemRole
+  id           String     @id @default(cuid())
+  phone        String     @unique
+  password     String
+  firstName    String
+  lastName     String
+  avatar       String?
+  role         SystemRole
   customRoleId String?
-  isActive    Boolean    @default(true)
-  lastLoginAt DateTime?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  isActive     Boolean    @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
-  customRole  CustomRole? @relation(fields: [customRoleId], references: [id])
+  customRole CustomRole? @relation(fields: [customRoleId], references: [id])
 
-  teacher             Teacher?
-  student             Student?
-  callCenterOperator  CallCenterOperator?
-  sentMessages        Message[]           @relation("SentMessages")
-  notifications       Notification[]
-  auditLogs           AuditLog[]
-  chatMembers         ChatMember[]
-  videoParticipants   VideoParticipant[]
-  uploadedFiles       LibraryFile[]       @relation("UploadedBy")
-  leadActivities      LeadActivity[]
-  grades              Grade[]             @relation("GradedBy")
+  teacher            Teacher?
+  student            Student?
+  callCenterOperator CallCenterOperator?
+  sentMessages       Message[]           @relation("SentMessages")
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  chatMembers        ChatMember[]
+  videoParticipants  VideoParticipant[]
+  uploadedFiles      LibraryFile[]       @relation("UploadedBy")
+  leadActivities     LeadActivity[]
+  grades             Grade[]             @relation("GradedBy")
+  deviceTokens       DeviceToken[]
+  passwordResets     PasswordReset[]
+  smsLogs            SmsLog[]            @relation("SmsSentBy")
+  announcements      Announcement[]      @relation("AnnouncementAuthor")
 
   @@index([phone])
   @@index([role])
@@ -102,15 +106,15 @@ model Subject {
 }
 
 model Course {
-  id                String  @id @default(cuid())
-  name              String
-  description       String?
-  price             Int
-  subscriptionDays  Int     @default(30)
-  subjectId         String
-  isActive          Boolean @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  name             String
+  description      String?
+  price            Int
+  subscriptionDays Int      @default(30)
+  subjectId        String
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   subject       Subject        @relation(fields: [subjectId], references: [id])
   groups        Group[]
@@ -128,17 +132,17 @@ model Course {
 // ============================================
 
 model Teacher {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  specialty   String?
-  bio         String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  specialty String?
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subjects TeacherSubject[]
-  groups   Group[]
-  lessons  Lesson[]
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects   TeacherSubject[]
+  groups     Group[]
+  lessons    Lesson[]
   videoRooms VideoRoom[]
   homeworks  Homework[]
 }
@@ -166,13 +170,13 @@ model Student {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lead          Lead?              @relation(fields: [leadId], references: [id])
-  groupStudents GroupStudent[]
-  attendances   Attendance[]
-  grades        Grade[]
-  subscriptions Subscription[]
-  payments      Payment[]
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead                Lead?                @relation(fields: [leadId], references: [id])
+  groupStudents       GroupStudent[]
+  attendances         Attendance[]
+  grades              Grade[]
+  subscriptions       Subscription[]
+  payments            Payment[]
   homeworkSubmissions HomeworkSubmission[]
 
   @@index([userId])
@@ -226,24 +230,24 @@ enum LeadStatus {
 }
 
 model Lead {
-  id               String      @id @default(cuid())
-  name             String
-  phone            String
-  instagram        String?
-  source           LeadSource  @default(OTHER)
-  courseId          String?
-  operatorId       String?
-  status           LeadStatus  @default(UNREVIEWED)
-  nextContactDate  DateTime?
-  note             String?
-  rejectionReason  String?
-  callbackReason   String?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  id              String     @id @default(cuid())
+  name            String
+  phone           String
+  instagram       String?
+  source          LeadSource @default(OTHER)
+  courseId        String?
+  operatorId      String?
+  status          LeadStatus @default(UNREVIEWED)
+  nextContactDate DateTime?
+  note            String?
+  rejectionReason String?
+  callbackReason  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
-  course    Course?              @relation(fields: [courseId], references: [id])
-  operator  CallCenterOperator?  @relation(fields: [operatorId], references: [id])
-  student   Student?
+  course     Course?             @relation(fields: [courseId], references: [id])
+  operator   CallCenterOperator? @relation(fields: [operatorId], references: [id])
+  student    Student?
   activities LeadActivity[]
   callbacks  Callback[]
 
@@ -270,15 +274,15 @@ model LeadActivity {
 }
 
 model Callback {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   leadId      String
   operatorId  String
   scheduledAt DateTime
   note        String?
-  isCompleted Boolean  @default(false)
+  isCompleted Boolean   @default(false)
   completedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   lead     Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
   operator CallCenterOperator @relation(fields: [operatorId], references: [id])
@@ -300,21 +304,21 @@ enum GroupStatus {
 model Group {
   id          String      @id @default(cuid())
   name        String
-  courseId     String
+  courseId    String
   teacherId   String
   room        String?
   startDate   DateTime
-  status      GroupStatus  @default(ACTIVE)
+  status      GroupStatus @default(ACTIVE)
   maxStudents Int         @default(20)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
-  course    Course         @relation(fields: [courseId], references: [id])
-  teacher   Teacher        @relation(fields: [teacherId], references: [id])
-  students  GroupStudent[]
-  schedules Schedule[]
-  lessons   Lesson[]
-  chatRoom  ChatRoom?
+  course     Course         @relation(fields: [courseId], references: [id])
+  teacher    Teacher        @relation(fields: [teacherId], references: [id])
+  students   GroupStudent[]
+  schedules  Schedule[]
+  lessons    Lesson[]
+  chatRoom   ChatRoom?
   videoRooms VideoRoom[]
   homeworks  Homework[]
 
@@ -324,12 +328,12 @@ model Group {
 }
 
 model GroupStudent {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   groupId   String
   studentId String
-  joinedAt  DateTime @default(now())
+  joinedAt  DateTime  @default(now())
   leftAt    DateTime?
-  isActive  Boolean  @default(true)
+  isActive  Boolean   @default(true)
 
   group   Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -448,7 +452,7 @@ enum SubscriptionStatus {
 model Subscription {
   id        String             @id @default(cuid())
   studentId String
-  courseId   String
+  courseId  String
   startDate DateTime
   endDate   DateTime
   status    SubscriptionStatus @default(ACTIVE)
@@ -486,7 +490,7 @@ enum PaymentProvider {
 model Payment {
   id            String          @id @default(cuid())
   studentId     String
-  courseId       String
+  courseId      String
   operatorId    String?
   amount        Int
   provider      PaymentProvider @default(CASH)
@@ -556,10 +560,10 @@ model Message {
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
 
-  chatRoom    ChatRoom           @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
-  sender      User               @relation("SentMessages", fields: [senderId], references: [id])
-  replyTo     Message?           @relation("MessageReplies", fields: [replyToId], references: [id])
-  replies     Message[]          @relation("MessageReplies")
+  chatRoom    ChatRoom            @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+  sender      User                @relation("SentMessages", fields: [senderId], references: [id])
+  replyTo     Message?            @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies     Message[]           @relation("MessageReplies")
   attachments MessageAttachment[]
 
   @@index([chatRoomId, createdAt])
@@ -583,14 +587,14 @@ model MessageAttachment {
 // ============================================
 
 model VideoRoom {
-  id         String    @id @default(cuid())
-  groupId    String
-  teacherId  String
-  livekitRoom String   @unique
-  startedAt  DateTime  @default(now())
-  endedAt    DateTime?
-  duration   Int?
-  createdAt  DateTime  @default(now())
+  id          String    @id @default(cuid())
+  groupId     String
+  teacherId   String
+  livekitRoom String    @unique
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  duration    Int?
+  createdAt   DateTime  @default(now())
 
   group        Group              @relation(fields: [groupId], references: [id], onDelete: Cascade)
   teacher      Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
@@ -642,21 +646,21 @@ model Homework {
 }
 
 model HomeworkSubmission {
-  id         String   @id @default(cuid())
-  homeworkId String
-  studentId  String
-  content    String?
-  fileUrl    String?
-  fileName   String?
-  answers    Json?
-  score      Int?
-  maxScore   Int?
-  grade      Int?
-  feedback   String?
-  submittedAt DateTime @default(now())
-  gradedAt   DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String    @id @default(cuid())
+  homeworkId  String
+  studentId   String
+  content     String?
+  fileUrl     String?
+  fileName    String?
+  answers     Json?
+  score       Int?
+  maxScore    Int?
+  grade       Int?
+  feedback    String?
+  submittedAt DateTime  @default(now())
+  gradedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
   student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -680,16 +684,16 @@ enum LibraryFileType {
 }
 
 model LibraryFile {
-  id          String          @id @default(cuid())
+  id           String          @id @default(cuid())
   courseId     String
-  title       String
-  description String?
-  type        LibraryFileType
-  url         String
-  size        Int?
+  title        String
+  description  String?
+  type         LibraryFileType
+  url          String
+  size         Int?
   uploadedById String
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   course     Course @relation(fields: [courseId], references: [id])
   uploadedBy User   @relation("UploadedBy", fields: [uploadedById], references: [id])
@@ -753,4 +757,88 @@ model AuditLog {
   @@index([userId, createdAt])
   @@index([entity, entityId])
   @@index([createdAt])
+}
+
+// ============================================
+// PUSH / SMS / E'LONLAR
+// ============================================
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum SmsStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model SmsLog {
+  id        String    @id @default(cuid())
+  phone     String
+  message   String
+  purpose   String
+  status    SmsStatus
+  provider  String?
+  error     String?
+  sentById  String?
+  createdAt DateTime  @default(now())
+
+  sentBy User? @relation("SmsSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([phone])
+}
+
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  groupId     String?
+  channels    String[]
+  recipients  Int      @default(0)
+  pushSent    Int      @default(0)
+  smsSent     Int      @default(0)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  createdBy User @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Markaz sozlamalari (yagona yozuv, id = "default")
+model CenterSettings {
+  id                      String   @id @default("default")
+  centerName              String   @default("Alif Academy")
+  phone                   String   @default("")
+  email                   String   @default("")
+  address                 String   @default("")
+  telegram                String   @default("")
+  workingHours            String   @default("")
+  defaultSubscriptionDays Int      @default(30)
+  updatedAt               DateTime @updatedAt
 }

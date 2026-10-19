@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createToken, verifyPassword } from "@/lib/auth";
 import { loginSchema } from "@/schemas/auth";
+import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
+import { audit } from "@/lib/audit";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,12 +36,18 @@ export async function POST(request: NextRequest) {
     // Normalize phone number
     const normalizedPhone = phone.startsWith("+") ? phone : `+${phone}`;
 
+    const blocked = loginBlocked(request, normalizedPhone);
+    if (blocked) {
+      return NextResponse.json({ success: false, error: blocked }, { status: 429 });
+    }
+
     // Find user
     const user = await prisma.user.findUnique({
       where: { phone: normalizedPhone },
     });
 
     if (!user) {
+      loginFailed(request, normalizedPhone);
       return NextResponse.json(
         {
           success: false,
@@ -63,6 +71,7 @@ export async function POST(request: NextRequest) {
     // Verify password
     const isValid = await verifyPassword(password, user.password);
     if (!isValid) {
+      loginFailed(request, normalizedPhone);
       return NextResponse.json(
         {
           success: false,
@@ -80,6 +89,9 @@ export async function POST(request: NextRequest) {
       firstName: user.firstName,
       lastName: user.lastName,
     });
+
+    loginSucceeded(normalizedPhone);
+    await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: user.role, channel: "web" } });
 
     // Update last login
     await prisma.user.update({

@@ -35,6 +35,8 @@ import {
 import { StatCard } from "@/components/shared/stat-card";
 import { ConfirmModal } from "@/components/shared/confirm-modal";
 import { useToast } from "@/components/shared/toast";
+import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
+import { generatePasswords } from "@/lib/passwords";
 
 interface GroupData {
   id: string;
@@ -76,23 +78,16 @@ export default function GroupsPage() {
   const [loadingStudents, setLoadingStudents] = useState(false);
 
   // Standard passwords list for quick selection
-  const STANDARD_PASSWORDS = [
-    "study123",
-    "talim2026",
-    "alif777",
-    "student1",
-    "ilm2026",
-    "bilim123",
-  ];
 
   const [addStudentGroup, setAddStudentGroup] = useState<GroupData | null>(null);
   const [studentPhone, setStudentPhone] = useState("");
   const [studentFirstName, setStudentFirstName] = useState("");
   const [studentLastName, setStudentLastName] = useState("");
-  const [studentPassword, setStudentPassword] = useState("study123");
+  const [studentPassword, setStudentPassword] = useState("");
+  const [STANDARD_PASSWORDS, setPasswordSuggestions] = useState<string[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [smsStatus, setSmsStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [smsStatus, setSmsStatus] = useState<SmsUiStatus>("idle");
   const [createdStudentResult, setCreatedStudentResult] = useState<{
     login: string;
     password: string;
@@ -217,7 +212,11 @@ export default function GroupsPage() {
     setStudentPhone("");
     setStudentFirstName("");
     setStudentLastName("");
-    setStudentPassword("study123");
+    {
+      const fresh = generatePasswords(4);
+      setPasswordSuggestions(fresh);
+      setStudentPassword(fresh[0]);
+    }
     setShowPassword(false);
     setStudentMsg(null);
     setCreatedStudentResult(null);
@@ -226,7 +225,9 @@ export default function GroupsPage() {
   };
 
   const generateRandomPassword = () => {
-    const randomPw = STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
+    const fresh = generatePasswords(4);
+                          setPasswordSuggestions(fresh);
+                          const randomPw = fresh[0];
     setStudentPassword(randomPw);
   };
 
@@ -239,9 +240,7 @@ export default function GroupsPage() {
   const handleSendSms = async () => {
     if (!createdStudentResult) return;
     setSmsStatus("sending");
-    setTimeout(() => {
-      setSmsStatus("sent");
-    }, 600);
+    setSmsStatus(await sendCredentialsSms(createdStudentResult.login, createdStudentResult.password));
   };
 
   const handleAddStudent = async (e: React.FormEvent) => {
@@ -260,7 +259,7 @@ export default function GroupsPage() {
           login: studentPhone.trim(),
           firstName: studentFirstName.trim() || undefined,
           lastName: studentLastName.trim() || undefined,
-          password: studentPassword.trim() || "study123",
+          password: studentPassword.trim(),
         }),
       });
 
@@ -268,7 +267,7 @@ export default function GroupsPage() {
       if (res.ok) {
         setCreatedStudentResult({
           login: data.login || studentPhone.trim(),
-          password: data.password || studentPassword.trim() || "study123",
+          password: data.password || studentPassword.trim(),
           name: data.studentName || `${studentFirstName} ${studentLastName}`.trim() || "O'quvchi",
           isNewUser: data.isNewUser ?? true,
           groupName: addStudentGroup.name,
@@ -963,7 +962,7 @@ export default function GroupsPage() {
                       ) : (
                         <>
                           <Send className="w-3.5 h-3.5" />
-                          <span>SMS yuborish</span>
+                          <span>{smsStatus === "idle" ? "SMS yuborish" : smsButtonLabel(smsStatus)}</span>
                         </>
                       )}
                     </button>
@@ -978,7 +977,11 @@ export default function GroupsPage() {
                       setStudentPhone("");
                       setStudentFirstName("");
                       setStudentLastName("");
-                      setStudentPassword("study123");
+                      {
+      const fresh = generatePasswords(4);
+      setPasswordSuggestions(fresh);
+      setStudentPassword(fresh[0]);
+    }
                       setStudentMsg(null);
                     }}
                     className="px-4 py-2 rounded-xl border border-[hsl(var(--border))] text-xs font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] cursor-pointer transition-colors"
