@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
+import { scheduledOccurrences } from "@/lib/schedule";
 
 export async function GET(req: NextRequest) {
   try {
@@ -69,7 +70,38 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json(response);
+    // Jadvaldagi kelgusi darslar (bazada hali Lesson yozuvi bo'lmaganlari)
+    const groups = student.groupStudents
+      .map((gs) => gs.group)
+      .filter((g) => targetGroupIds.includes(g.id));
+    const upcoming = groups.flatMap((g) =>
+      scheduledOccurrences(g.schedules, now, 14)
+        .filter((date) => date.getTime() + 90 * 60_000 > now.getTime())
+        .filter((date) => !lessons.some((l) => l.groupId === g.id && Math.abs(l.date.getTime() - date.getTime()) < 3 * 3600_000))
+        .map((date) => {
+          const isLive = videoRoomMap.has(g.id) && date.getTime() <= now.getTime() + 30 * 60_000;
+          return {
+            id: `scheduled-${g.id}-${date.getTime()}`,
+            subject: g.course.name,
+            group_id: g.id,
+            group_name: g.name,
+            teacher: {
+              id: g.teacher.id,
+              first_name: g.teacher.user.firstName,
+              last_name: g.teacher.user.lastName,
+              avatar_url: g.teacher.user.avatar,
+              subject: g.course.name,
+            },
+            date_time: date.toISOString(),
+            duration_minutes: 90,
+            status: isLive ? "live" : "upcoming",
+            video_room_id: videoRoomMap.get(g.id) || g.name,
+          };
+        })
+    );
+
+    const all = [...response, ...upcoming].sort((a, b) => a.date_time.localeCompare(b.date_time));
+    return NextResponse.json(all);
   } catch (error: any) {
     console.error("Lessons API error:", error);
     return NextResponse.json({ error: "Darslarni yuklashda xatolik" }, { status: 500 });

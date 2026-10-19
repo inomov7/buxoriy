@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
+import { nextScheduledLesson } from "@/lib/schedule";
 
 export async function GET(req: NextRequest) {
   try {
@@ -47,10 +48,12 @@ export async function GET(req: NextRequest) {
       : null;
 
     // Fetch next / current lesson
+    // Eng yaqin kelajakdagi (yoki hozir davom etayotgan) dars
+    const lessonWindowStart = new Date(Date.now() - 90 * 60_000);
     const nextLessonRecord = group
       ? await prisma.lesson.findFirst({
-          where: { groupId: group.id },
-          orderBy: { date: "desc" },
+          where: { groupId: group.id, date: { gte: lessonWindowStart } },
+          orderBy: { date: "asc" },
           include: {
             teacher: { include: { user: true } },
             group: { include: { course: true } },
@@ -58,11 +61,17 @@ export async function GET(req: NextRequest) {
         })
       : null;
 
+    const scheduledDate = group ? nextScheduledLesson(group.schedules) : null;
+    const nextLessonDate =
+      nextLessonRecord && (!scheduledDate || nextLessonRecord.date <= scheduledDate)
+        ? nextLessonRecord.date
+        : scheduledDate;
+
     let nextLesson = null;
-    if (nextLessonRecord && group) {
+    if (nextLessonDate && group) {
       const isLiveNow = !!activeVideoRoom;
       nextLesson = {
-        id: nextLessonRecord.id,
+        id: nextLessonRecord?.id ?? `scheduled-${group.id}-${nextLessonDate.getTime()}`,
         subject: group.course.name,
         group_id: group.id,
         group_name: group.name,
@@ -73,7 +82,7 @@ export async function GET(req: NextRequest) {
           avatar_url: group.teacher.user.avatar,
           subject: group.course.name,
         },
-        date_time: nextLessonRecord.date.toISOString(),
+        date_time: nextLessonDate.toISOString(),
         duration_minutes: 90,
         status: isLiveNow ? "live" : "upcoming",
         video_room_id: activeVideoRoom?.livekitRoom || group.name,
