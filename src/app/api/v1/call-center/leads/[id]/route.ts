@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
+class LeadConversionError extends Error {}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -111,7 +113,7 @@ export async function PATCH(
   } catch (error: any) {
     console.error("Lead PATCH error:", error);
     return NextResponse.json(
-      { error: "Leadni yangilashda xatolik: " + error.message },
+      { error: "Leadni yangilashda xatolik yuz berdi" },
       { status: 500 }
     );
   }
@@ -175,7 +177,7 @@ export async function POST(
         : STANDARD_PASSWORDS[Math.floor(Math.random() * STANDARD_PASSWORDS.length)];
 
     // 4. Mavjud foydalanuvchini tekshirish
-    let user = await prisma.user.findFirst({
+    const user = await prisma.user.findFirst({
       where: {
         OR: [
           { phone: cleanPhone },
@@ -216,9 +218,13 @@ export async function POST(
           },
         });
       } else {
+        // Xodim hisobini (OWNER/TEACHER/...) o'quvchiga aylantirib, parolini almashtirib bo'lmaydi
+        if (user.role !== "STUDENT") {
+          throw new LeadConversionError("Bu telefon raqam xodim hisobiga tegishli");
+        }
         await tx.user.update({
           where: { id: user.id },
-          data: { password: hashedPassword, role: "STUDENT", isActive: true },
+          data: { password: hashedPassword, isActive: true },
         });
       }
 
@@ -280,10 +286,13 @@ export async function POST(
       smsMessage,
       smsStatus: "sent",
     });
-  } catch (error: any) {
+  } catch (error) {
+    if (error instanceof LeadConversionError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error("Lead to student POST error:", error);
     return NextResponse.json(
-      { error: "Leadni o'quvchiga aylantirishda xatolik: " + error.message },
+      { error: "Leadni o'quvchiga aylantirishda xatolik yuz berdi" },
       { status: 500 }
     );
   }

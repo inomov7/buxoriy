@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const { id: homeworkId } = await params;
 
     const homework = await prisma.homework.findUnique({
@@ -54,6 +57,7 @@ export async function GET(
     if (!homework) {
       return NextResponse.json({ error: "Topshiriq topilmadi" }, { status: 404 });
     }
+    if (!(await canAccessGroup(session, homework.groupId))) return forbidden();
 
     const quizQuestions = (homework.quizData as any[]) || [];
     const isQuiz = Boolean(quizQuestions && quizQuestions.length > 0);

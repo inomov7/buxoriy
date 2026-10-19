@@ -84,6 +84,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, courseId: course.id }, { status: 201 });
   } catch (error: any) {
     console.error("Owner courses POST error:", error);
-    return NextResponse.json({ error: "Kursni yaratishda xatolik: " + error.message }, { status: 500 });
+    return NextResponse.json({ error: "Kursni yaratishda xatolik yuz berdi" }, { status: 500 });
   }
 }

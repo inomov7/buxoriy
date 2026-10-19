@@ -8,15 +8,13 @@ export async function getMobileStudent(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
     token = authHeader.substring(7);
-  } else {
-    // Check search params or cookie
-    token = req.nextUrl.searchParams.get("token") || req.cookies.get("auth-token")?.value || null;
   }
+  // Token URL'da (?token=) qabul qilinmaydi — u loglarga va tarixga tushadi
 
   if (!token) return null;
 
   const payload: JWTPayload | null = await verifyToken(token);
-  if (!payload || !payload.userId) return null;
+  if (!payload || !payload.userId || payload.role !== "student") return null;
 
   const student = await prisma.student.findFirst({
     where: { userId: payload.userId },

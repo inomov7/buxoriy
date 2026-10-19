@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { authorize, canAccessGroup, forbidden, groupScope } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const { searchParams } = new URL(req.url);
     const filterGroupId = searchParams.get("groupId");
 
     const homeworks = await prisma.homework.findMany({
-      where: filterGroupId ? { groupId: filterGroupId } : undefined,
+      where: {
+        ...(filterGroupId ? { groupId: filterGroupId } : {}),
+        group: groupScope(session),
+      },
       orderBy: { createdAt: "desc" },
       include: {
         group: {
@@ -56,6 +61,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const body = await req.json();
     const { title, groupId, deadline, description, type, quizQuestions } = body;
 
@@ -65,19 +72,14 @@ export async function POST(req: NextRequest) {
 
     const isQuiz = type === "QUIZ" && Array.isArray(quizQuestions) && quizQuestions.length > 0;
 
-    const session = await getSession();
-    let teacher = null;
-    if (session?.userId) {
-      teacher = await prisma.teacher.findUnique({
-        where: { userId: session.userId },
-        include: { user: true },
-      });
-    }
-    if (!teacher) {
-      teacher = await prisma.teacher.findFirst({
-        include: { user: true },
-      });
-    }
+    if (!(await canAccessGroup(session, groupId))) return forbidden();
+
+    // Vazifa guruh o'qituvchisi nomidan yaratiladi (OWNER yaratganda ham)
+    const group = await prisma.group.findUnique({
+      where: { id: groupId },
+      include: { teacher: { include: { user: true } } },
+    });
+    const teacher = group?.teacher;
 
     if (!teacher) {
       return NextResponse.json({ error: "O'qituvchi topilmadi" }, { status: 404 });

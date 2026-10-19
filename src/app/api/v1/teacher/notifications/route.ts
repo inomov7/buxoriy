@@ -9,6 +9,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const notifications = await prisma.notification.findMany({
+      where: { userId: session.userId },
       orderBy: { createdAt: "desc" },
     });
 
@@ -41,6 +42,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     await prisma.notification.updateMany({
+      where: { userId: session.userId, isRead: false },
       data: { isRead: true },
     });
 

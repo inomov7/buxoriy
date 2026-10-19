@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { authorize } from "@/lib/api-auth";
 
 export async function GET() {
   try {
+    const { error } = await authorize(["OWNER"]);
+    if (error) return error;
     // 1. Fetch all active groups with teacher, students, and chatRoom
     const groups = await prisma.group.findMany({
       where: { status: "ACTIVE" },

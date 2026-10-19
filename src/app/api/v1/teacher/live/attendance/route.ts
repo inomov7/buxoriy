@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 
 export async function GET(req: NextRequest) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const room = req.nextUrl.searchParams.get("room");
     if (!room) {
       return NextResponse.json({ error: "Xona nomi ko'rsatilmadi" }, { status: 400 });
@@ -75,35 +77,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (!group) {
-      // If still not found, take first active group for graceful fallback
-      group = await prisma.group.findFirst({
-        where: { status: "ACTIVE" },
-        include: {
-          course: true,
-          students: {
-            where: { isActive: true },
-            include: {
-              student: {
-                include: {
-                  user: {
-                    select: {
-                      id: true,
-                      firstName: true,
-                      lastName: true,
-                      avatar: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-    }
-
-    if (!group) {
       return NextResponse.json({ error: "Guruh topilmadi" }, { status: 404 });
     }
+    if (!(await canAccessGroup(session, group.id))) return forbidden();
 
     // 2. Check for today's lesson and existing attendance & grades
     const todayStart = new Date();
@@ -147,7 +123,7 @@ export async function GET(req: NextRequest) {
   } catch (error: any) {
     console.error("Live attendance GET error:", error);
     return NextResponse.json(
-      { error: "Davomat ma'lumotlarini yuklashda xatolik: " + error.message },
+      { error: "Davomat ma'lumotlarini yuklashda xatolik yuz berdi" },
       { status: 500 }
     );
   }
@@ -155,6 +131,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const body = await req.json().catch(() => ({}));
     const { room, groupId: incomingGroupId, lessonTopic, records } = body;
 
@@ -189,37 +167,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (!group) {
-      group = await prisma.group.findFirst({
-        include: { teacher: true },
-      });
-    }
-
-    if (!group) {
       return NextResponse.json({ error: "Guruh topilmadi" }, { status: 404 });
     }
 
-    // 2. Resolve teacher user ID
-    const session = await getSession();
-    let teacherUserId = session?.userId;
+    if (!(await canAccessGroup(session, group.id))) return forbidden();
 
-    if (!teacherUserId) {
-      const teacherObj = await prisma.teacher.findUnique({
-        where: { id: group.teacherId },
-        include: { user: true },
-      });
-      teacherUserId = teacherObj?.user.id;
-    }
-
-    if (!teacherUserId) {
-      const fallbackTeacher = await prisma.user.findFirst({
-        where: { role: "TEACHER" },
-      });
-      teacherUserId = fallbackTeacher?.id;
-    }
-
-    if (!teacherUserId) {
-      return NextResponse.json({ error: "O'qituvchi foydalanuvchisi topilmadi" }, { status: 400 });
-    }
+    // 2. Davomatni belgilagan foydalanuvchi
+    const teacherUserId = session.userId;
 
     // 3. Find or create today's lesson
     const todayStart = new Date();
@@ -329,7 +283,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error("Live attendance POST error:", error);
     return NextResponse.json(
-      { error: "Davomat va baholarni saqlashda xatolik: " + error.message },
+      { error: "Davomat va baholarni saqlashda xatolik yuz berdi" },
       { status: 500 }
     );
   }

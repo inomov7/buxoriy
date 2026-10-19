@@ -170,6 +170,6 @@ export async function POST(req: NextRequest) {
     }, { status: 201 });
   } catch (error: any) {
     console.error("Owner students POST error:", error);
-    return NextResponse.json({ error: "O'quvchini qo'shishda xatolik: " + error.message }, { status: 500 });
+    return NextResponse.json({ error: "O'quvchini qo'shishda xatolik yuz berdi" }, { status: 500 });
   }
 }

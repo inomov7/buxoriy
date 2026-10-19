@@ -306,6 +306,7 @@ export function ClassroomView({
             type: "MUTE_PARTICIPANT",
             targetIdentity: identity,
             by: localParticipant.name || localParticipant.identity || "Ustoz",
+            // eslint-disable-next-line react-hooks/purity -- click handler ichida, render paytida emas
             timestamp: Date.now(),
           })
         );
@@ -810,7 +811,7 @@ export function ClassroomView({
                   <span>Hammani ovozsiz qilish (Mute All)</span>
                 </button>
                 <div className="flex items-center justify-between text-[11px] text-white/50 px-1">
-                  <span>Jami o'quvchilar: {students.length}</span>
+                  <span>Jami o&apos;quvchilar: {students.length}</span>
                   <span>Ochiq mikrofonlar: {activeMicsCount}</span>
                 </div>
               </div>
@@ -853,8 +854,8 @@ export function ClassroomView({
               {students.length === 0 ? (
                 <div className="py-12 text-center text-white/40 space-y-1">
                   <Users className="w-8 h-8 mx-auto text-white/20" />
-                  <p>Hozircha o'quvchilar ulanmagan</p>
-                  <p className="text-[10px] text-white/30">O'quvchilar mobil ilova orqali kirgach shu yerda paydo bo'ladi</p>
+                  <p>Hozircha o&apos;quvchilar ulanmagan</p>
+                  <p className="text-[10px] text-white/30">O&apos;quvchilar mobil ilova orqali kirgach shu yerda paydo bo&apos;ladi</p>
                 </div>
               ) : (
                 students.map((student) => {

@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
 
 const VALID_API_KEYS = [
   process.env.INTEGRATION_API_KEY,
 ].filter((k): k is string => !!k);
+
+function isValidApiKey(provided: string | null): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(provided);
+  return VALID_API_KEYS.some((key) => {
+    const b = Buffer.from(key);
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,6 +27,17 @@ export async function OPTIONS() {
 
 export async function POST(req: NextRequest) {
   try {
+    const apiKey =
+      req.headers.get("x-api-key") ||
+      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+      null;
+    if (!isValidApiKey(apiKey)) {
+      return NextResponse.json(
+        { ok: false, error: "API kalit noto'g'ri yoki ko'rsatilmagan" },
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
     const body = await req.json();
     const fullName = body.fullName || body.name;
     const phone = body.phone;
@@ -71,10 +92,10 @@ export async function POST(req: NextRequest) {
       { ok: true, status: "created", leadId: lead.id },
       { status: 201, headers: corsHeaders }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Integration leads POST error:", error);
     return NextResponse.json(
-      { ok: false, error: "Lead yaratishda xatolik: " + error.message },
+      { ok: false, error: "Lead yaratishda xatolik yuz berdi" },
       { status: 500, headers: corsHeaders }
     );
   }

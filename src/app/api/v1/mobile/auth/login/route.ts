@@ -4,7 +4,7 @@ import { verifyPassword, createToken } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const rawPhone = body.phone || "";
     const password = body.password || "";
 
@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
     const user = await prisma.user.findFirst({
       where: {
         isActive: true,
+        role: "STUDENT",
         OR: [
           { phone: cleanPhone },
           { phone: phoneNoPlus },

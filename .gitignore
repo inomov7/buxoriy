@@ -48,3 +48,4 @@ backups/*.sql
 /public/uploads/
 /uploads/
 /scratch/
+!.env.example

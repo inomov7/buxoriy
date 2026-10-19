@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { canAccessGroup, forbidden, groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
 export async function GET() {
@@ -9,6 +10,7 @@ export async function GET() {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const grades = await prisma.grade.findMany({
+      where: { lesson: { group: groupScope(session) } },
       include: {
         student: {
           include: {
@@ -53,21 +55,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const body = await req.json();
-    const { studentId, lessonId: incomingLessonId, groupId, grade, comment, teacherId } = body;
+    const { studentId, lessonId: incomingLessonId, groupId, grade, comment } = body;
 
-    let finalTeacherId = teacherId;
-    if (!finalTeacherId) {
-      const teacherUser = await prisma.user.findFirst({
-        where: { role: "TEACHER" },
-      });
-      finalTeacherId = teacherUser?.id;
-    }
+    // Bahoni qo'ygan foydalanuvchi — har doim sessiyadan (body'dan emas)
+    const finalTeacherId = session.userId;
 
-    if (!finalTeacherId) {
-      return NextResponse.json(
-        { error: "O'qituvchi topilmadi" },
-        { status: 400 }
-      );
+    const gradeValue = Number(grade);
+    if (!Number.isInteger(gradeValue) || gradeValue < 0 || gradeValue > 100) {
+      return NextResponse.json({ error: "Baho noto'g'ri" }, { status: 400 });
     }
 
     let lessonId = incomingLessonId;
@@ -85,10 +80,6 @@ export async function POST(req: NextRequest) {
         });
         group = gs?.group;
       }
-      if (!group) {
-        group = await prisma.group.findFirst();
-      }
-
       if (group) {
         let lesson = await prisma.lesson.findFirst({
           where: { groupId: group.id },
@@ -115,12 +106,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const lesson = await prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: { groupId: true },
+    });
+    if (!lesson || !(await canAccessGroup(session, lesson.groupId))) return forbidden();
+    const membership = await prisma.groupStudent.findFirst({
+      where: { groupId: lesson.groupId, studentId },
+      select: { id: true },
+    });
+    if (!membership) {
+      return NextResponse.json({ error: "O'quvchi bu guruhda emas" }, { status: 400 });
+    }
+
     const created = await prisma.grade.create({
       data: {
         studentId,
         lessonId,
         teacherId: finalTeacherId,
-        grade: Number(grade),
+        grade: gradeValue,
         comment: comment || null,
       },
       include: {

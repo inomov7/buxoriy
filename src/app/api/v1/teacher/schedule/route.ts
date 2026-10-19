@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
 const DAY_MAP_UZ: Record<string, string> = {
@@ -32,7 +33,7 @@ export async function GET() {
     const currentDayOfWeek = DAY_INDEX_MAP[today.getDay()];
 
     const groups = await prisma.group.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", ...groupScope(session) },
       include: {
         course: true,
         students: { where: { isActive: true } },
@@ -42,7 +43,7 @@ export async function GET() {
     });
 
     const activeLiveRooms = await prisma.videoRoom.findMany({
-      where: { endedAt: null },
+      where: { endedAt: null, group: groupScope(session) },
     });
     const activeLiveRoomSet = new Set(activeLiveRooms.map((r) => r.livekitRoom));
 

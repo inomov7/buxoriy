@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { authorize, canAccessChatRoom, forbidden } from "@/lib/api-auth";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> }
 ) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const { roomId } = await params;
+    if (!(await canAccessChatRoom(session, roomId))) return forbidden();
 
     const messages = await prisma.message.findMany({
       where: { chatRoomId: roomId },
@@ -71,7 +74,10 @@ export async function POST(
   { params }: { params: Promise<{ roomId: string }> }
 ) {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const { roomId } = await params;
+    if (!(await canAccessChatRoom(session, roomId))) return forbidden();
     const body = await req.json().catch(() => ({}));
     const content = (body.content || "").trim();
 
@@ -82,22 +88,7 @@ export async function POST(
       );
     }
 
-    const session = await getSession();
-    let senderId = session?.userId;
-
-    if (!senderId) {
-      const teacherUser = await prisma.user.findFirst({
-        where: { role: "TEACHER" },
-      });
-      senderId = teacherUser?.id;
-    }
-
-    if (!senderId) {
-      return NextResponse.json(
-        { error: "O'qituvchi foydalanuvchisi topilmadi" },
-        { status: 401 }
-      );
-    }
+    const senderId = session.userId;
 
     const message = await prisma.message.create({
       data: {
@@ -142,7 +133,7 @@ export async function POST(
   } catch (error: any) {
     console.error("Teacher send message error:", error);
     return NextResponse.json(
-      { error: "Xabar yuborishda xatolik: " + error.message },
+      { error: "Xabar yuborishda xatolik yuz berdi" },
       { status: 500 }
     );
   }

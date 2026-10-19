@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error("Owner teachers POST error:", error);
     return NextResponse.json(
-      { error: "O'qituvchini qo'shishda xatolik: " + error.message },
+      { error: "O'qituvchini qo'shishda xatolik yuz berdi" },
       { status: 500 }
     );
   }

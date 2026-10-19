@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
 const DAY_MAP: Record<number, string> = {
@@ -33,7 +34,7 @@ export async function GET() {
 
     // Fetch all active groups with related courses, students, schedules
     const groups = await prisma.group.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", ...groupScope(session) },
       include: {
         course: true,
         students: { where: { isActive: true } },
@@ -66,6 +67,7 @@ export async function GET() {
 
     // Calculate real average grade from DB
     const avgGradeRes = await prisma.grade.aggregate({
+      where: { lesson: { group: groupScope(session) } },
       _avg: { grade: true },
     });
     const rawGrade = avgGradeRes._avg.grade || 0;
@@ -84,6 +86,7 @@ export async function GET() {
 
     // Recent homework from DB
     const homeworks = await prisma.homework.findMany({
+      where: { group: groupScope(session) },
       take: 3,
       orderBy: { createdAt: "desc" },
       include: {
@@ -107,7 +110,7 @@ export async function GET() {
 
     // Video rooms active
     const activeLiveRoom = await prisma.videoRoom.findFirst({
-      where: { endedAt: null },
+      where: { endedAt: null, group: groupScope(session) },
       orderBy: { startedAt: "desc" },
     });
 
@@ -119,6 +122,7 @@ export async function GET() {
 
     const todayAttendances = await prisma.attendance.findMany({
       where: {
+        lesson: { group: groupScope(session) },
         createdAt: {
           gte: startOfToday,
           lte: endOfToday,
@@ -133,6 +137,7 @@ export async function GET() {
 
     const unreadMessagesCount = await prisma.message.count({
       where: {
+        chatRoom: { group: groupScope(session) },
         createdAt: { gte: startOfToday },
       },
     });

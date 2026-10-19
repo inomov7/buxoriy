@@ -1,55 +1,59 @@
-import { AccessToken } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { canAccessGroup } from "@/lib/api-auth";
+import {
+  createLivekitToken,
+  findActiveVideoRoom,
+  getLivekitConfig,
+  sanitizeDisplayName,
+} from "@/lib/livekit";
 
-export async function GET(req: NextRequest) {
+/**
+ * Xodimlar (OWNER / TEACHER) — o'z guruhi xonasiga istalgan vaqtda.
+ * Mehmon (ulashilgan /student/live havolasi) — faqat hozir efirda bo'lgan xonaga.
+ */
+async function handle(room: string | null, username: string | null) {
   try {
-    const room = req.nextUrl.searchParams.get("room");
-    const usernameParam = req.nextUrl.searchParams.get("username");
-
     if (!room) {
       return NextResponse.json({ error: "Xona nomi (room) ko'rsatilmadi" }, { status: 400 });
     }
 
-    // Get user from session or query param
-    const session = await getSession();
-    const identity = session
-      ? `${session.firstName} ${session.lastName}`
-      : (usernameParam || `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
-
-    const apiKey = process.env.LIVEKIT_API_KEY;
-    const apiSecret = process.env.LIVEKIT_API_SECRET;
-    const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
-
-    if (!apiKey || !apiSecret || !wsUrl) {
-      return NextResponse.json(
-        { error: "LiveKit sozlamalari (.env) to'liq emas" },
-        { status: 500 }
-      );
+    const config = getLivekitConfig();
+    if (!config) {
+      return NextResponse.json({ error: "LiveKit sozlamalari (.env) to'liq emas" }, { status: 500 });
     }
 
-    const at = new AccessToken(apiKey, apiSecret, {
-      identity,
-      name: identity,
-      ttl: "4h",
-    });
+    const session = await getSession();
+    let identity: string;
+    let name: string;
 
-    at.addGrant({
-      room,
-      roomJoin: true,
-      canPublish: true,
-      canSubscribe: true,
-      canPublishData: true,
-    });
+    if (session && (session.role === "OWNER" || session.role === "TEACHER")) {
+      if (session.role === "TEACHER") {
+        const group = await prisma.group.findFirst({
+          where: { OR: [{ name: room }, { id: room }] },
+          select: { id: true },
+        });
+        const activeRoom = group ? null : await findActiveVideoRoom(room);
+        const groupId = group?.id ?? activeRoom?.groupId;
+        // Guruhga bog'lanmagan yangi (custom) xona — efirni o'zi boshlaydi
+        if (groupId && !(await canAccessGroup(session, groupId))) {
+          return NextResponse.json({ error: "Bu xonaga kirish huquqingiz yo'q" }, { status: 403 });
+        }
+      }
+      identity = `staff-${session.userId}`;
+      name = `${session.firstName} ${session.lastName}`;
+    } else {
+      const activeRoom = await findActiveVideoRoom(room);
+      if (!activeRoom) {
+        return NextResponse.json({ error: "Ustoz hali efirni boshlamadi" }, { status: 403 });
+      }
+      identity = `guest-${crypto.randomUUID()}`;
+      name = sanitizeDisplayName(username, `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
+    }
 
-    const token = await at.toJwt();
-
-    return NextResponse.json({
-      token,
-      wsUrl,
-      identity,
-      room,
-    });
+    const token = await createLivekitToken({ identity, name, room });
+    return NextResponse.json({ token, wsUrl: config.wsUrl, identity, room });
   } catch (error) {
     console.error("LiveKit token xatosi:", error);
     return NextResponse.json(
@@ -59,59 +63,13 @@ export async function GET(req: NextRequest) {
   }
 }
 
+export async function GET(req: NextRequest) {
+  const params = req.nextUrl.searchParams;
+  return handle(params.get("room"), params.get("username"));
+}
+
 export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json().catch(() => ({}));
-    const room = body.room || req.nextUrl.searchParams.get("room");
-    const usernameParam = body.username || req.nextUrl.searchParams.get("username");
-
-    if (!room) {
-      return NextResponse.json({ error: "Xona nomi (room) ko'rsatilmadi" }, { status: 400 });
-    }
-
-    const session = await getSession();
-    const identity = session
-      ? `${session.firstName} ${session.lastName}`
-      : (usernameParam || `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
-
-    const apiKey = process.env.LIVEKIT_API_KEY;
-    const apiSecret = process.env.LIVEKIT_API_SECRET;
-    const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
-
-    if (!apiKey || !apiSecret || !wsUrl) {
-      return NextResponse.json(
-        { error: "LiveKit sozlamalari (.env) to'liq emas" },
-        { status: 500 }
-      );
-    }
-
-    const at = new AccessToken(apiKey, apiSecret, {
-      identity,
-      name: identity,
-      ttl: "4h",
-    });
-
-    at.addGrant({
-      room,
-      roomJoin: true,
-      canPublish: true,
-      canSubscribe: true,
-      canPublishData: true,
-    });
-
-    const token = await at.toJwt();
-
-    return NextResponse.json({
-      token,
-      wsUrl,
-      identity,
-      room,
-    });
-  } catch (error) {
-    console.error("LiveKit token xatosi:", error);
-    return NextResponse.json(
-      { error: "LiveKit tokenini yaratishda xatolik yuz berdi" },
-      { status: 500 }
-    );
-  }
+  const body = await req.json().catch(() => ({}));
+  const params = req.nextUrl.searchParams;
+  return handle(body.room || params.get("room"), body.username || params.get("username"));
 }

@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, paymentId: payment.id }, { status: 201 });
   } catch (error: any) {
     console.error("Owner payment POST error:", error);
-    return NextResponse.json({ error: "To'lovni saqlashda xatolik: " + error.message }, { status: 500 });
+    return NextResponse.json({ error: "To'lovni saqlashda xatolik yuz berdi" }, { status: 500 });
   }
 }
 

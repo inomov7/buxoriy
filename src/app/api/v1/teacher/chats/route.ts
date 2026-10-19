@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { authorize, groupScope } from "@/lib/api-auth";
 
 export async function GET() {
   try {
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
     const groups = await prisma.group.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", ...groupScope(session) },
       include: {
         teacher: { include: { user: true } },
         students: { where: { isActive: true } },

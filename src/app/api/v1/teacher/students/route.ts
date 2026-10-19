@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
 export async function GET() {
@@ -9,6 +10,10 @@ export async function GET() {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const students = await prisma.student.findMany({
+      where:
+        session.role === "TEACHER"
+          ? { groupStudents: { some: { isActive: true, group: groupScope(session) } } }
+          : undefined,
       include: {
         user: {
           select: {

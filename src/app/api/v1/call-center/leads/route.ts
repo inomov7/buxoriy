@@ -83,6 +83,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, leadId: lead.id }, { status: 201 });
   } catch (error: any) {
     console.error("Call center leads POST error:", error);
-    return NextResponse.json({ error: "Leadni yaratishda xatolik: " + error.message }, { status: 500 });
+    return NextResponse.json({ error: "Leadni yaratishda xatolik yuz berdi" }, { status: 500 });
   }
 }

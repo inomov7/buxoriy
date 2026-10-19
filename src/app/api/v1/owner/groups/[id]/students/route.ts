@@ -207,7 +207,7 @@ export async function POST(
   } catch (error: any) {
     console.error("Group add student POST error:", error);
     return NextResponse.json(
-      { error: "O'quvchini guruhga qo'shishda xatolik: " + error.message },
+      { error: "O'quvchini guruhga qo'shishda xatolik yuz berdi" },
       { status: 500 }
     );
   }
@@ -246,7 +246,7 @@ export async function DELETE(
   } catch (error: any) {
     console.error("Group remove student DELETE error:", error);
     return NextResponse.json(
-      { error: "O'quvchini chiqarishda xatolik: " + error.message },
+      { error: "O'quvchini chiqarishda xatolik yuz berdi" },
       { status: 500 }
     );
   }

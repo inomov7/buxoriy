@@ -1,16 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RoomServiceClient, DataPacket_Kind } from "livekit-server-sdk";
-import { getSession } from "@/lib/auth";
+import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
+import { findActiveVideoRoom } from "@/lib/livekit";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session || (session.role !== "TEACHER" && session.role !== "ADMIN" && session.role !== "OWNER")) {
-      return NextResponse.json(
-        { error: "Faqat o'qituvchi yoki administrator o'quvchilarni ovozsiz qila oladi" },
-        { status: 403 }
-      );
-    }
+    const { session, error } = await authorize(["OWNER", "TEACHER"]);
+    if (error) return error;
 
     const body = await req.json();
     const { room, identity, muteAll } = body;
@@ -18,6 +14,9 @@ export async function POST(req: NextRequest) {
     if (!room) {
       return NextResponse.json({ error: "Xona nomi (room) ko'rsatilmadi" }, { status: 400 });
     }
+
+    const activeRoom = await findActiveVideoRoom(room);
+    if (!activeRoom || !(await canAccessGroup(session, activeRoom.groupId))) return forbidden();
 
     const apiKey = process.env.LIVEKIT_API_KEY;
     const apiSecret = process.env.LIVEKIT_API_SECRET;
@@ -36,8 +35,8 @@ export async function POST(req: NextRequest) {
       try {
         const participants = await client.listParticipants(room);
         for (const p of participants) {
-          // Skip teacher themselves
-          if (p.identity.includes(session.lastName) || p.identity.includes(session.firstName)) {
+          // Xodimlarni (o'qituvchi/admin) ovozsiz qilmaymiz
+          if (p.identity.startsWith("staff-")) {
             continue;
           }
           for (const track of p.tracks) {

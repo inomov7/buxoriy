@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
+import { isOwnAudioUrl } from "@/lib/uploads";
 
 export async function GET(req: NextRequest) {
   try {
@@ -96,6 +97,11 @@ export async function POST(req: NextRequest) {
     const type = body.type || "text";
     const attachmentUrl = body.attachmentUrl || body.attachment_url || null;
     const audioDuration = body.audioDuration || body.audio_duration || null;
+
+    // Faqat o'zimizning upload endpoint bergan audio havolalari (tashqi URL / javascript: emas)
+    if (attachmentUrl && (typeof attachmentUrl !== "string" || !isOwnAudioUrl(attachmentUrl))) {
+      return NextResponse.json({ error: "Biriktirilgan fayl havolasi noto'g'ri" }, { status: 400 });
+    }
 
     if (!content.trim() && !attachmentUrl) {
       return NextResponse.json({ error: "Xabar matni yoki fayli bo'sh bo'lishi mumkin emas" }, { status: 400 });
