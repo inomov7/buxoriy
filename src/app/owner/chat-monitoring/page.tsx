@@ -22,6 +22,7 @@ import {
 import { QuizResultsModal } from "@/components/chat/quiz-results-modal";
 import { QuizChatCard, isQuizOrHomeworkMessage } from "@/components/chat/quiz-chat-card";
 import { AttachImageButton, ChatAttachment } from "@/components/chat/chat-attachment";
+import { useChatStream, useTypingSignal } from "@/lib/use-chat-stream";
 
 interface ChatRoom {
   id: string;
@@ -72,6 +73,21 @@ function ChatMonitoringContent() {
   const [inspectHomeworkTitle, setInspectHomeworkTitle] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Real vaqt: yangi xabarlar va "yozmoqda..." (Server-Sent Events)
+  const { live, typingName } = useChatStream<MessageItem>(
+    selectedRoom ? `/api/v1/owner/chats/${selectedRoom.id}/stream` : null,
+    {
+      onMessage: (m) => {
+        setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+        setTimeout(scrollToBottom, 50);
+      },
+      onResync: () => {
+        if (selectedRoom) fetchMessages(selectedRoom.id);
+      },
+    }
+  );
+  const signalTyping = useTypingSignal(selectedRoom?.id ?? null);
 
   // Auto scroll to bottom of messages
   const scrollToBottom = () => {
@@ -125,18 +141,6 @@ function ChatMonitoringContent() {
     if (!selectedRoom) return;
     fetchMessages(selectedRoom.id);
 
-    const interval = setInterval(() => {
-      fetch(`/api/v1/owner/chats/${selectedRoom.id}/messages`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (Array.isArray(data)) {
-            setMessages(data);
-          }
-        })
-        .catch(() => {});
-    }, 3000);
-
-    return () => clearInterval(interval);
   }, [selectedRoom?.id]);
 
   // Fetch homeworks & quizzes for selected group
@@ -180,7 +184,7 @@ function ChatMonitoringContent() {
 
       if (res.ok) {
         const newMsg = await res.json();
-        setMessages((prev) => [...prev, newMsg]);
+        setMessages((prev) => (prev.some((x) => x.id === newMsg.id) ? prev : [...prev, newMsg]));
         setTimeout(scrollToBottom, 50);
         fetchRooms(); // refresh last message preview
       }
@@ -200,7 +204,7 @@ function ChatMonitoringContent() {
     });
     if (!res.ok) throw new Error("Rasmni yuborib bo'lmadi");
     const newMsg = await res.json();
-    setMessages((prev) => [...prev, newMsg]);
+    setMessages((prev) => (prev.some((x) => x.id === newMsg.id) ? prev : [...prev, newMsg]));
     setTimeout(scrollToBottom, 50);
     fetchRooms();
   };
@@ -294,8 +298,14 @@ function ChatMonitoringContent() {
               <h3 className="font-bold text-base text-[hsl(var(--foreground))]">
                 {selectedRoom?.name || "Guruh chati"}
               </h3>
-              <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
-                {selectedRoom?.participants || "Chat ishtirokchilari"}
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5 flex items-center gap-1.5">
+                <span
+                  className={`inline-block w-2 h-2 rounded-full shrink-0 ${live ? "bg-emerald-500" : "bg-amber-500"}`}
+                  title={live ? "Real vaqtda ulangan" : "Ulanmoqda..."}
+                />
+                <span className="truncate">
+                  {typingName ? `${typingName} yozmoqda…` : selectedRoom?.participants || "Chat ishtirokchilari"}
+                </span>
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -440,7 +450,10 @@ function ChatMonitoringContent() {
               <input
                 type="text"
                 value={newMessageText}
-                onChange={(e) => setNewMessageText(e.target.value)}
+                onChange={(e) => {
+                setNewMessageText(e.target.value);
+                signalTyping();
+              }}
                 placeholder="Guruhga Admin nomidan xabar yozish..."
                 className="w-full h-11 pl-4 pr-12 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs sm:text-sm text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
               />

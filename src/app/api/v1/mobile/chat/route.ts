@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
-import { ChatInputError, createChatMessage } from "@/lib/chat";
+import { ChatInputError, createChatMessage, serializeMobileMessage, staffMessageInclude } from "@/lib/chat";
 import { notifyChatMessage } from "@/lib/notify";
 
 export async function GET(req: NextRequest) {
@@ -24,10 +24,7 @@ export async function GET(req: NextRequest) {
       include: {
         messages: {
           orderBy: { createdAt: "asc" },
-          include: { 
-            sender: true,
-            attachments: true,
-          },
+          include: staffMessageInclude,
         },
       },
     });
@@ -36,40 +33,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json([]);
     }
 
-    const response = chatRoom.messages.map((m) => {
-      const isAdmin = m.sender.role === "OWNER";
-      const isTeacher = m.sender.role === "TEACHER";
-      const isMe = m.senderId === student.userId;
-      let senderDisplayName = `${m.sender.firstName} ${m.sender.lastName}`;
-      if (isAdmin) {
-        senderDisplayName = "👑 Markaz Ma'muriyati (Admin)";
-      } else if (isTeacher) {
-        senderDisplayName = `${m.sender.firstName} ${m.sender.lastName} (Ustoz)`;
-      }
-
-      const isAudio = m.type === "AUDIO" || m.content.startsWith("🎤") || m.content.includes("Ovozli xabar");
-      const isImage = m.type === "IMAGE";
-      const attachment = m.attachments[0];
-
-      return {
-        id: m.id,
-        group_id: group.id,
-        sender_id: m.senderId,
-        sender_name: senderDisplayName,
-        sender_avatar: m.sender.avatar,
-        content: m.content,
-        type: isAudio ? "audio" : (isImage ? "image" : "text"),
-        attachment_url: attachment?.url || null,
-        attachment_name: attachment?.name || null,
-        audio_duration: isAudio ? (attachment?.size || 15) : null,
-        timestamp: m.createdAt.toISOString(),
-        is_read: true,
-        is_admin: isAdmin,
-        is_teacher: isTeacher,
-        is_me: isMe,
-        reply_to_id: m.replyToId,
-      };
-    });
+    const response = chatRoom.messages.map((m) => serializeMobileMessage(m, student.userId, group.id));
 
     return NextResponse.json(response);
   } catch (error: any) {
@@ -115,26 +79,10 @@ export async function POST(req: NextRequest) {
       }
       throw e;
     }
-    const isAudio = message.type === "AUDIO";
-    const isImage = message.type === "IMAGE";
 
     void notifyChatMessage(message).catch((e) => console.error("Chat notify error:", e));
 
-    return NextResponse.json({
-      id: message.id,
-      group_id: group.id,
-      sender_id: message.senderId,
-      sender_name: `${message.sender.firstName} ${message.sender.lastName}`,
-      sender_avatar: message.sender.avatar,
-      content: message.content,
-      type: isAudio ? "audio" : (isImage ? "image" : "text"),
-      attachment_url: message.attachments[0]?.url || null,
-      attachment_name: message.attachments[0]?.name || null,
-      audio_duration: isAudio ? message.attachments[0]?.size ?? null : null,
-      timestamp: message.createdAt.toISOString(),
-      is_read: true,
-      is_me: true,
-    });
+    return NextResponse.json(serializeMobileMessage(message, student.userId, group.id));
   } catch (error) {
     console.error("Post chat error:", error);
     return NextResponse.json({ error: "Xabar yuborishda xatolik" }, { status: 500 });

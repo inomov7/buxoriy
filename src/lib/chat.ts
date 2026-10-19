@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { attachmentKind } from "@/lib/uploads";
+import { publishChatEvent } from "@/lib/chat-events";
 
 export class ChatInputError extends Error {}
 
@@ -29,7 +30,7 @@ export async function createChatMessage(input: {
   const fallback =
     kind === "audio" ? `🎤 Ovozli xabar (${duration ?? 0}s)` : kind === "image" ? "📷 Rasm" : "";
 
-  return prisma.message.create({
+  const message = await prisma.message.create({
     data: {
       chatRoomId: input.chatRoomId,
       senderId: input.senderId,
@@ -56,6 +57,10 @@ export async function createChatMessage(input: {
       attachments: true,
     },
   });
+
+  // Real vaqt: shu xonani tinglayotgan barcha ochiq chatlarga
+  publishChatEvent({ type: "message", chatRoomId: message.chatRoomId, messageId: message.id });
+  return message;
 }
 
 type StaffMessage = Awaited<ReturnType<typeof createChatMessage>>;
@@ -88,3 +93,36 @@ export const staffMessageInclude = {
   sender: { select: { id: true, firstName: true, lastName: true, role: true, avatar: true } },
   attachments: true,
 } as const;
+
+/** Mobil ilova formati (ChatMessage.fromJson bilan mos). */
+export function serializeMobileMessage(m: StaffMessage, viewerUserId: string, groupId: string) {
+  const isAdmin = m.sender.role === "OWNER";
+  const isTeacher = m.sender.role === "TEACHER";
+  const attachment = m.attachments[0];
+  const type = m.type === "AUDIO" ? "audio" : m.type === "IMAGE" ? "image" : "text";
+  return {
+    id: m.id,
+    group_id: groupId,
+    sender_id: m.senderId,
+    sender_name: isAdmin
+      ? "👑 Markaz Ma'muriyati (Admin)"
+      : `${m.sender.firstName} ${m.sender.lastName}${isTeacher ? " (Ustoz)" : ""}`,
+    sender_avatar: m.sender.avatar,
+    content: m.content,
+    type,
+    attachment_url: attachment?.url ?? null,
+    attachment_name: attachment?.name ?? null,
+    audio_duration: type === "audio" ? attachment?.size ?? null : null,
+    timestamp: m.createdAt.toISOString(),
+    is_read: true,
+    is_admin: isAdmin,
+    is_teacher: isTeacher,
+    is_me: m.senderId === viewerUserId,
+    reply_to_id: m.replyToId,
+  };
+}
+
+/** Hodisadagi xabarni bazadan oladi (SSE uchun). */
+export function loadMessage(id: string) {
+  return prisma.message.findUnique({ where: { id }, include: staffMessageInclude });
+}
