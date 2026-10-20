@@ -22,18 +22,20 @@ enum SystemRole {
 }
 
 model User {
-  id           String     @id @default(cuid())
-  phone        String     @unique
-  password     String
-  firstName    String
-  lastName     String
-  avatar       String?
-  role         SystemRole
-  customRoleId String?
-  isActive     Boolean    @default(true)
-  lastLoginAt  DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id             String     @id @default(cuid())
+  phone          String     @unique
+  password       String
+  firstName      String
+  lastName       String
+  avatar         String?
+  role           SystemRole
+  customRoleId   String?
+  isActive       Boolean    @default(true)
+  // Oshirilsa — eski tokenlar (barcha qurilmalardagi sessiyalar) bekor bo'ladi
+  sessionVersion Int        @default(0)
+  lastLoginAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
 
   customRole CustomRole? @relation(fields: [customRoleId], references: [id])
 
@@ -592,6 +594,8 @@ model VideoRoom {
   teacherId   String
   livekitRoom String    @unique
   startedAt   DateTime  @default(now())
+  // Ustoz brauzeridan har 30 soniyada keladigan "tirik" signali
+  lastSeenAt  DateTime?
   endedAt     DateTime?
   duration    Int?
   createdAt   DateTime  @default(now())

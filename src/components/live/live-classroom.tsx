@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -11,9 +11,10 @@ import {
   useChat,
   VideoConference,
   useRoomContext,
+  MediaDeviceMenu,
 } from "@livekit/components-react";
 import "@livekit/components-styles";
-import { Track, RoomEvent } from "livekit-client";
+import { Track, RoomEvent, DisconnectReason, type RemoteParticipant } from "livekit-client";
 import {
   Loader2,
   ArrowLeft,
@@ -38,8 +39,13 @@ import {
   PhoneOff,
   ArrowLeftRight,
   ClipboardCheck,
+  Hand,
+  RefreshCw,
+  Settings2,
 } from "lucide-react";
 import { LiveAttendanceModal } from "./live-attendance-modal";
+import { useLiveStream } from "./live-stream-context";
+import { LIVE_ROOM_OPTIONS, decodeLiveMessage, encodeLiveMessage } from "./live-config";
 
 interface LiveClassroomProps {
   roomName: string;
@@ -53,12 +59,35 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
   const [wsUrl, setWsUrl] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [reconnecting, setReconnecting] = useState(false);
+  const retryRef = useRef(0);
+
+  // Aloqa butunlay uzilsa (LiveKit o'zi tiklay olmasa) — yangi token bilan qayta ulanamiz
+  const handleDisconnected = useCallback((reason?: DisconnectReason) => {
+    if (
+      reason === DisconnectReason.CLIENT_INITIATED ||
+      reason === DisconnectReason.DUPLICATE_IDENTITY ||
+      reason === DisconnectReason.PARTICIPANT_REMOVED
+    ) {
+      return;
+    }
+    retryRef.current += 1;
+    setReconnecting(true);
+    const delay = Math.min(1000 * 2 ** (retryRef.current - 1), 15_000);
+    setTimeout(() => setReloadKey((k) => k + 1), delay);
+  }, []);
+
+  const handleConnected = useCallback(() => {
+    retryRef.current = 0;
+    setReconnecting(false);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
 
     async function fetchToken() {
-      setIsLoading(true);
+      if (reloadKey === 0) setIsLoading(true);
       setError("");
       try {
         const query = new URLSearchParams({
@@ -79,7 +108,12 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
         }
       } catch (err: any) {
         if (isMounted) {
-          setError(err.message || "LiveKit serveriga ulanishda xatolik");
+          if (reloadKey > 0) {
+            // qayta ulanish paytida tarmoq yo'q — biroz kutib yana urinamiz
+            setTimeout(() => isMounted && setReloadKey((k) => k + 1), 5000);
+          } else {
+            setError(err.message || "LiveKit serveriga ulanishda xatolik");
+          }
         }
       } finally {
         if (isMounted) {
@@ -93,7 +127,7 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
     return () => {
       isMounted = false;
     };
-  }, [roomName, userName]);
+  }, [roomName, userName, reloadKey]);
 
   if (isLoading) {
     return (
@@ -146,9 +180,18 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
         token={token}
         serverUrl={wsUrl}
         connect={true}
+        options={LIVE_ROOM_OPTIONS}
+        onConnected={handleConnected}
+        onDisconnected={handleDisconnected}
         data-lk-theme="default"
         className="w-full h-full"
       >
+        {reconnecting && (
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-amber-400 text-amber-950 text-xs font-semibold shadow-2xl flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            Aloqa uzildi — qayta ulanmoqda...
+          </div>
+        )}
         <RoomAudioRenderer />
         <ClassroomView roomName={roomName} onLeave={onLeave} isTeacher={isTeacher} />
       </LiveKitRoom>
@@ -169,6 +212,7 @@ export function ClassroomView({
   isTeacher?: boolean;
 }) {
   const room = useRoomContext();
+  const { rememberMedia } = useLiveStream();
   const {
     isCameraEnabled,
     isMicrophoneEnabled,
@@ -193,6 +237,16 @@ export function ClassroomView({
   const [isAttendanceOpen, setIsAttendanceOpen] = useState(false);
   const [messageInput, setMessageInput] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  // Qo'l ko'targan o'quvchilar: identity → ism
+  const [raisedHands, setRaisedHands] = useState<Record<string, string>>({});
+  const [myHandRaised, setMyHandRaised] = useState(false);
+  const [lessonEnded, setLessonEnded] = useState(false);
+
+  // Ustoz mikrofon/kamerani o'zgartirsa — qayta ulanishda shu holat tiklanadi
+  const syncMedia = () => {
+    if (!isTeacher || !localParticipant) return;
+    rememberMedia({ mic: localParticipant.isMicrophoneEnabled, camera: localParticipant.isCameraEnabled });
+  };
 
   useEffect(() => {
     if (chatScrollRef.current) {
@@ -234,8 +288,10 @@ export function ClassroomView({
           await localParticipant.setScreenShareEnabled(true);
         }
       }
+      syncMedia();
     } catch (err: any) {
       console.error("Dual stream error:", err);
+      syncMedia();
     }
   };
 
@@ -243,6 +299,7 @@ export function ClassroomView({
     if (!localParticipant) return;
     try {
       await localParticipant.setCameraEnabled(!isCameraEnabled);
+      syncMedia();
     } catch (err: any) {
       console.error("Camera error:", err);
     }
@@ -331,33 +388,83 @@ export function ClassroomView({
     }
   };
 
-  // Listen to remote mute signals (for student clients in browser)
+  // Xonadagi xabarlar: ovozsiz qilish, qo'l ko'tarish, dars yakuni
   useEffect(() => {
     if (!room) return;
-    const handleDataReceived = (payload: Uint8Array) => {
-      try {
-        const text = new TextDecoder().decode(payload);
-        const data = JSON.parse(text);
-        if (data.type === "MUTE_ALL" && !isTeacher) {
-          localParticipant.setMicrophoneEnabled(false);
-          showToast("🔇 O'qituvchi barcha o'quvchilarni ovozsiz qildi");
-        } else if (
-          data.type === "MUTE_PARTICIPANT" &&
-          data.targetIdentity === localParticipant.identity
-        ) {
-          localParticipant.setMicrophoneEnabled(false);
-          showToast("🔇 O'qituvchi mikrofoningizni o'chirdi");
-        }
-      } catch (e) {
-        console.warn("Data decode error:", e);
+    const handleDataReceived = (payload: Uint8Array, participant?: RemoteParticipant) => {
+      const data = decodeLiveMessage(payload);
+      if (!data) return;
+      if (data.type === "MUTE_ALL" && !isTeacher) {
+        localParticipant.setMicrophoneEnabled(false);
+        showToast("🔇 O'qituvchi barcha o'quvchilarni ovozsiz qildi");
+      } else if (data.type === "MUTE_PARTICIPANT" && data.targetIdentity === localParticipant.identity) {
+        localParticipant.setMicrophoneEnabled(false);
+        showToast("🔇 O'qituvchi mikrofoningizni o'chirdi");
+      } else if (data.type === "RAISE_HAND" && isTeacher && participant) {
+        const name = data.name || participant.name || participant.identity;
+        setRaisedHands((prev) => {
+          const next = { ...prev };
+          if (data.raised) next[participant.identity] = name;
+          else delete next[participant.identity];
+          return next;
+        });
+        if (data.raised) showToast(`✋ ${name} qo'l ko'tardi`);
+      } else if (data.type === "LOWER_HAND" && data.targetIdentity === localParticipant.identity) {
+        setMyHandRaised(false);
+        showToast("Ustoz qo'lingizni tushirdi");
+      } else if (data.type === "LESSON_ENDED" && !isTeacher) {
+        setLessonEnded(true);
       }
     };
 
+    // Chiqib ketgan o'quvchining qo'li ro'yxatda qolib ketmasin
+    const handleLeft = (participant: RemoteParticipant) => {
+      setRaisedHands((prev) => {
+        if (!(participant.identity in prev)) return prev;
+        const next = { ...prev };
+        delete next[participant.identity];
+        return next;
+      });
+    };
+
     room.on(RoomEvent.DataReceived, handleDataReceived);
+    room.on(RoomEvent.ParticipantDisconnected, handleLeft);
     return () => {
       room.off(RoomEvent.DataReceived, handleDataReceived);
+      room.off(RoomEvent.ParticipantDisconnected, handleLeft);
     };
   }, [room, localParticipant, isTeacher]);
+
+  const toggleMyHand = async () => {
+    const raised = !myHandRaised;
+    setMyHandRaised(raised);
+    try {
+      await room.localParticipant.publishData(
+        encodeLiveMessage({ type: "RAISE_HAND", raised, name: localParticipant.name || undefined }),
+        { reliable: true }
+      );
+    } catch {
+      setMyHandRaised(!raised);
+    }
+  };
+
+  const lowerHand = async (identity: string) => {
+    setRaisedHands((prev) => {
+      const next = { ...prev };
+      delete next[identity];
+      return next;
+    });
+    try {
+      await room.localParticipant.publishData(encodeLiveMessage({ type: "LOWER_HAND", targetIdentity: identity }), {
+        reliable: true,
+        destinationIdentities: [identity],
+      });
+    } catch {
+      // o'quvchi chiqib ketgan bo'lishi mumkin
+    }
+  };
+
+  const raisedCount = Object.keys(raisedHands).length;
 
   const students = participants.filter((p) => !p.isLocal);
   const activeMicsCount = participants.filter((p) => p.isMicrophoneEnabled && !p.isLocal).length;
@@ -366,6 +473,7 @@ export function ClassroomView({
     if (!localParticipant) return;
     try {
       await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+      syncMedia();
     } catch (err: any) {
       console.error("Microphone error:", err);
     }
@@ -403,7 +511,7 @@ export function ClassroomView({
   // If teacher selects standard LiveKit conference layout
   if (layoutMode === "standard") {
     return (
-      <div className="relative w-full h-full flex flex-col">
+      <div data-lk-theme="default" className="relative w-full h-full flex flex-col">
         <div className="absolute top-3 right-4 z-40">
           <button
             onClick={() => setLayoutMode("pip")}
@@ -419,7 +527,28 @@ export function ClassroomView({
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col bg-neutral-950 overflow-hidden select-none">
+    <div data-lk-theme="default" className="relative w-full h-full flex flex-col bg-neutral-950 overflow-hidden select-none">
+      {lessonEnded && (
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+          <div className="max-w-sm text-center space-y-3">
+            <div className="w-16 h-16 mx-auto rounded-3xl bg-white/10 flex items-center justify-center">
+              <Radio className="w-8 h-8 text-white" />
+            </div>
+            <h3 className="text-xl font-bold text-white">Dars yakunlandi</h3>
+            <p className="text-sm text-white/70">Ustoz jonli efirni tugatdi. Qatnashganingiz uchun rahmat!</p>
+            {onLeave && (
+              <button
+                type="button"
+                onClick={onLeave}
+                className="px-5 py-2.5 rounded-xl bg-white text-neutral-900 text-sm font-bold cursor-pointer"
+              >
+                Chiqish
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Floating Toast Notification */}
       {toastMessage && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-neutral-900/95 border border-white/20 text-white text-xs font-semibold shadow-2xl flex items-center gap-2 backdrop-blur-md animate-fade-in">
@@ -461,6 +590,20 @@ export function ClassroomView({
 
         {/* Right Header Controls */}
         <div className="flex items-center gap-2 text-xs">
+          {isTeacher && raisedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsParticipantsOpen(true);
+                setIsChatOpen(false);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-amber-950 font-bold animate-pulse cursor-pointer"
+              title="Qo'l ko'targan o'quvchilar"
+            >
+              <Hand className="w-3.5 h-3.5" />
+              {raisedCount}
+            </button>
+          )}
           {/* Layout switcher */}
           <div className="hidden md:flex items-center p-1 rounded-xl bg-white/10 backdrop-blur-md border border-white/10">
             <button
@@ -858,8 +1001,11 @@ export function ClassroomView({
                   <p className="text-[10px] text-white/30">O&apos;quvchilar mobil ilova orqali kirgach shu yerda paydo bo&apos;ladi</p>
                 </div>
               ) : (
-                students.map((student) => {
+                [...students]
+                  .sort((a, b) => Number(b.identity in raisedHands) - Number(a.identity in raisedHands))
+                  .map((student) => {
                   const isSpeaking = student.isSpeaking;
+                  const handUp = student.identity in raisedHands;
                   const isMicOn = student.isMicrophoneEnabled;
                   const isCurrentlyMuting = mutingIdentity === student.identity;
 
@@ -883,8 +1029,9 @@ export function ClassroomView({
                           {(student.name || student.identity).slice(0, 2).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-white font-medium truncate text-xs">
-                            {student.name || student.identity}
+                          <div className="text-white font-medium truncate text-xs flex items-center gap-1.5">
+                            {handUp && <Hand className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                            <span className="truncate">{student.name || student.identity}</span>
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
                             {isMicOn ? (
@@ -904,7 +1051,17 @@ export function ClassroomView({
 
                       {/* Action Button: Teacher can Mute this student */}
                       {isTeacher && (
-                        <div className="shrink-0">
+                        <div className="shrink-0 flex items-center gap-1.5">
+                          {handUp && (
+                            <button
+                              type="button"
+                              onClick={() => lowerHand(student.identity)}
+                              className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/40 cursor-pointer"
+                              title="Savolga javob berildi — qo'lni tushirish"
+                            >
+                              Tushirish
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleMuteParticipant(student.identity, student.name)}
@@ -952,6 +1109,32 @@ export function ClassroomView({
           </button>
 
           {isTeacher && (
+            <MediaDeviceMenu
+              kind="audioinput"
+              title="Mikrofonni tanlash"
+              className="!p-2 !rounded-xl !bg-white/10 hover:!bg-white/20 !text-white"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+            </MediaDeviceMenu>
+          )}
+
+          {!isTeacher && (
+            <button
+              type="button"
+              onClick={toggleMyHand}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                myHandRaised
+                  ? "bg-amber-400 text-amber-950 shadow-lg shadow-amber-400/30"
+                  : "bg-white/10 hover:bg-white/20 text-white"
+              }`}
+              title="Savol berish uchun qo'l ko'tarish"
+            >
+              <Hand className="w-4 h-4" />
+              <span className="whitespace-nowrap">{myHandRaised ? "Qo'lni tushirish" : "Qo'l ko'tarish"}</span>
+            </button>
+          )}
+
+          {isTeacher && (
             <>
               {/* Camera */}
               <button
@@ -966,6 +1149,13 @@ export function ClassroomView({
               >
                 {isCameraEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
               </button>
+              <MediaDeviceMenu
+                kind="videoinput"
+                title="Kamerani tanlash"
+                className="!p-2 !rounded-xl !bg-white/10 hover:!bg-white/20 !text-white"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+              </MediaDeviceMenu>
 
               {/* Screen Share */}
               <button

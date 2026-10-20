@@ -1,4 +1,4 @@
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { prisma } from "@/lib/db";
 
 export function getLivekitConfig() {
@@ -19,6 +19,8 @@ export async function createLivekitToken(opts: {
   name: string;
   room: string;
   ttl?: string;
+  /** Ustoz ekran ulasha oladi; o'quvchi va mehmon — faqat mikrofon va kamera */
+  isStaff?: boolean;
 }) {
   const config = getLivekitConfig();
   if (!config) throw new Error("LiveKit sozlamalari (.env) to'liq emas");
@@ -34,12 +36,51 @@ export async function createLivekitToken(opts: {
     canPublish: true,
     canSubscribe: true,
     canPublishData: true,
+    ...(opts.isStaff ? {} : { canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA] }),
   });
   return at.toJwt();
 }
 
+/** Ustoz brauzeridan shuncha vaqt signal kelmasa, efir uzilgan hisoblanadi. */
+export const LIVE_STALE_MS = 3 * 60 * 1000;
+let lastStaleSweep = 0;
+
+/**
+ * Ustoz brauzerni yopib qo'ygan yoki interneti butunlay uzilgan efirlarni yopadi —
+ * aks holda o'quvchilarga "efir davom etmoqda" deb abadiy ko'rinib turadi.
+ * Ko'p chaqirilsa ham bazaga 20 soniyada bir martadan ko'p murojaat qilmaydi.
+ */
+export async function closeStaleVideoRooms() {
+  const now = Date.now();
+  if (now - lastStaleSweep < 20_000) return;
+  lastStaleSweep = now;
+  const cutoff = new Date(now - LIVE_STALE_MS);
+  try {
+    const stale = await prisma.videoRoom.findMany({
+      where: {
+        endedAt: null,
+        OR: [{ lastSeenAt: { lt: cutoff } }, { lastSeenAt: null, startedAt: { lt: cutoff } }],
+      },
+      select: { id: true, startedAt: true, lastSeenAt: true },
+    });
+    for (const room of stale) {
+      const endedAt = room.lastSeenAt ?? room.startedAt;
+      await prisma.videoRoom.update({
+        where: { id: room.id },
+        data: {
+          endedAt,
+          duration: Math.max(1, Math.round((endedAt.getTime() - room.startedAt.getTime()) / 60000)),
+        },
+      });
+    }
+  } catch (e) {
+    console.error("Eskirgan efirlarni yopishda xato:", e);
+  }
+}
+
 /** Xona nomi bo'yicha hozir efirda bo'lgan video xona (bo'lmasa null). */
-export function findActiveVideoRoom(room: string) {
+export async function findActiveVideoRoom(room: string) {
+  await closeStaleVideoRooms();
   return prisma.videoRoom.findFirst({
     where: { livekitRoom: room, endedAt: null },
     orderBy: { startedAt: "desc" },

@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { closeStaleVideoRooms } from "@/lib/livekit";
 import { groupScope } from "@/lib/api-auth";
 import { getSession } from "@/lib/auth";
 
 export async function GET() {
+  // Ustozi uzilib qolgan efirlar "jonli" bo'lib ko'rinmasin
+  await closeStaleVideoRooms();
   try {
     const session = await getSession();
     if (!session || !["OWNER", "TEACHER"].includes(session.role)) {

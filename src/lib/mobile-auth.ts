@@ -40,5 +40,8 @@ export async function getMobileStudent(req: NextRequest) {
     },
   });
 
+  // Admin parolni tiklagan yoki "barcha qurilmalardan chiqarish" bosgan bo'lsa — eski token ishlamaydi
+  if (student && (payload.sv ?? 0) !== student.user.sessionVersion) return null;
+
   return student;
 }

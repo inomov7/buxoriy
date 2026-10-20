@@ -4,17 +4,11 @@ import { useState, useEffect } from "react";
 import { 
   Users, 
   Search, 
-  Filter, 
   Plus, 
   Phone, 
-  Calendar, 
-  CreditCard, 
   AlertCircle, 
   CheckCircle, 
-  UserX, 
   GraduationCap,
-  Layers,
-  ArrowUpDown,
   Loader2,
   Lock,
   Eye,
@@ -24,11 +18,14 @@ import {
   Send,
   Sparkles,
   ShieldCheck,
-  UserPlus
+  UserPlus,
+  KeyRound,
+  Smartphone
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
 import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
 import { generatePasswords } from "@/lib/passwords";
+import { StudentAccountModal } from "@/components/students/student-account-modal";
 
 interface StudentData {
   id: string;
@@ -38,10 +35,11 @@ interface StudentData {
   groupName: string;
   courseName: string;
   teacherName: string;
-  balance: number;
+  subscription: { active: boolean; daysLeft: number | null; endDate: string } | null;
   status: "ACTIVE" | "DEBTOR" | "FROZEN" | "GRADUATED";
   enrolledAt: string;
-  attendanceRate: number;
+  attendanceRate: number | null;
+  lastLoginAt: string | null;
 }
 
 
@@ -52,6 +50,7 @@ export default function StudentsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [accountStudentId, setAccountStudentId] = useState<string | null>(null);
 
   // Form state
   const [newFullName, setNewFullName] = useState("");
@@ -191,9 +190,11 @@ export default function StudentsPage() {
   });
 
   const debtorsCount = students.filter((s) => s.status === "DEBTOR").length;
-  const totalDebt = students
-    .filter((s) => s.balance < 0)
-    .reduce((sum, s) => sum + Math.abs(s.balance), 0);
+  const appUsers = students.filter((s) => s.lastLoginAt).length;
+  const rated = students.filter((s) => s.attendanceRate !== null);
+  const avgAttendance = rated.length
+    ? `${Math.round(rated.reduce((sum, s) => sum + (s.attendanceRate ?? 0), 0) / rated.length)}%`
+    : "—";
 
   return (
     <div className="space-y-6">
@@ -220,35 +221,29 @@ export default function StudentsPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Jami faol o'quvchilar"
+          title="Jami o'quvchilar"
           value={students.length.toString()}
-          change={12.5}
-          changeLabel="o'tgan oyga nisbatan"
           icon={Users}
           iconColor="text-blue-500"
           iconBg="bg-blue-50 dark:bg-blue-950/40"
         />
         <StatCard
-          title="Qarzdor o'quvchilar"
+          title="Abonementi tugaganlar"
           value={debtorsCount.toString()}
-          change={-2}
-          changeLabel="kamaydi"
           icon={AlertCircle}
           iconColor="text-red-500"
           iconBg="bg-red-50 dark:bg-red-950/40"
         />
         <StatCard
-          title="Jami qarz miqdori"
-          value={`${totalDebt.toLocaleString()} so'm`}
-          icon={CreditCard}
-          iconColor="text-amber-500"
-          iconBg="bg-amber-50 dark:bg-amber-950/40"
+          title="Ilovadan foydalanadi"
+          value={`${appUsers} / ${students.length}`}
+          icon={Smartphone}
+          iconColor="text-violet-500"
+          iconBg="bg-violet-50 dark:bg-violet-950/40"
         />
         <StatCard
           title="O'rtacha davomat"
-          value="89.2%"
-          change={1.8}
-          changeLabel="yuqori"
+          value={avgAttendance}
           icon={GraduationCap}
           iconColor="text-emerald-500"
           iconBg="bg-emerald-50 dark:bg-emerald-950/40"
@@ -273,8 +268,8 @@ export default function StudentsPage() {
           {[
             { id: "ALL", label: "Barchasi" },
             { id: "ACTIVE", label: "Faol" },
-            { id: "DEBTOR", label: "Qarzdor" },
-            { id: "FROZEN", label: "Muzlatilgan" },
+            { id: "DEBTOR", label: "Abonement tugagan" },
+            { id: "FROZEN", label: "Bloklangan" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -300,13 +295,27 @@ export default function StudentsPage() {
                 <th className="px-6 py-4 font-semibold">O&apos;quvchi</th>
                 <th className="px-6 py-4 font-semibold">Guruh & Kurs</th>
                 <th className="px-6 py-4 font-semibold">O&apos;qituvchi</th>
-                <th className="px-6 py-4 font-semibold">Balans</th>
+                <th className="px-6 py-4 font-semibold">Abonement</th>
                 <th className="px-6 py-4 font-semibold">Davomat</th>
                 <th className="px-6 py-4 font-semibold">Holat</th>
-                <th className="px-6 py-4 font-semibold">Sana</th>
+                <th className="px-6 py-4 font-semibold">Ilova</th>
+                <th className="px-6 py-4 font-semibold text-right">Hisob</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
+              {filteredStudents.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">
+                    {loading ? (
+                      <Loader2 className="w-5 h-5 animate-spin mx-auto" />
+                    ) : students.length === 0 ? (
+                      "Hali o'quvchilar qo'shilmagan"
+                    ) : (
+                      "Qidiruv bo'yicha o'quvchi topilmadi"
+                    )}
+                  </td>
+                </tr>
+              )}
               {filteredStudents.map((s) => (
                 <tr key={s.id} className="hover:bg-[hsl(var(--muted))]/30 transition-colors">
                   <td className="px-6 py-4">
@@ -333,35 +342,43 @@ export default function StudentsPage() {
                   </td>
 
                   <td className="px-6 py-4">
-                    <span
-                      className={`text-xs font-bold font-mono px-2 py-1 rounded-lg ${
-                        s.balance < 0
-                          ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-900"
-                          : s.balance > 0
-                          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                          : "text-[hsl(var(--muted-foreground))]"
-                      }`}
-                    >
-                      {s.balance < 0 ? `-${Math.abs(s.balance).toLocaleString()} so'm` : `${s.balance.toLocaleString()} so'm`}
-                    </span>
+                    {s.subscription ? (
+                      <span
+                        className={`text-xs font-semibold px-2 py-1 rounded-lg ${
+                          s.subscription.active
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                            : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 border border-red-200 dark:border-red-900"
+                        }`}
+                      >
+                        {s.subscription.active
+                          ? `${s.subscription.daysLeft} kun qoldi`
+                          : `${new Date(s.subscription.endDate).toLocaleDateString("ru-RU")} da tugagan`}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-[hsl(var(--muted-foreground))]">Yo&apos;q</span>
+                    )}
                   </td>
 
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-16 h-2 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            s.attendanceRate >= 90
-                              ? "bg-emerald-500"
-                              : s.attendanceRate >= 75
-                              ? "bg-amber-500"
-                              : "bg-red-500"
-                          }`}
-                          style={{ width: `${s.attendanceRate}%` }}
-                        />
+                    {s.attendanceRate === null ? (
+                      <span className="text-xs text-[hsl(var(--muted-foreground))]">—</span>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div className="w-16 h-2 rounded-full bg-[hsl(var(--muted))] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              s.attendanceRate >= 90
+                                ? "bg-emerald-500"
+                                : s.attendanceRate >= 75
+                                ? "bg-amber-500"
+                                : "bg-red-500"
+                            }`}
+                            style={{ width: `${s.attendanceRate}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold">{s.attendanceRate}%</span>
                       </div>
-                      <span className="text-xs font-semibold">{s.attendanceRate}%</span>
-                    </div>
+                    )}
                   </td>
 
                   <td className="px-6 py-4">
@@ -374,18 +391,35 @@ export default function StudentsPage() {
                     {s.status === "DEBTOR" && (
                       <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400 flex items-center gap-1 w-fit">
                         <AlertCircle className="w-3 h-3" />
-                        Qarzdor
+                        Abonement tugagan
                       </span>
                     )}
                     {s.status === "FROZEN" && (
                       <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 w-fit">
-                        Muzlatilgan
+                        Bloklangan
                       </span>
                     )}
                   </td>
 
-                  <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
-                    {s.enrolledAt}
+                  <td className="px-6 py-4 text-xs">
+                    {s.lastLoginAt ? (
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                        {new Date(s.lastLoginAt).toLocaleDateString("ru-RU")}
+                      </span>
+                    ) : (
+                      <span className="text-[hsl(var(--muted-foreground))]">Kirmagan</span>
+                    )}
+                  </td>
+
+                  <td className="px-6 py-4 text-right">
+                    <button
+                      onClick={() => setAccountStudentId(s.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[hsl(var(--border))] text-xs font-semibold whitespace-nowrap text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] cursor-pointer"
+                      title="Login, parol va kirish xavfsizligi"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-violet-500" />
+                      Login / parol
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -393,6 +427,14 @@ export default function StudentsPage() {
           </table>
         </div>
       </div>
+
+      {accountStudentId && (
+        <StudentAccountModal
+          studentId={accountStudentId}
+          onClose={() => setAccountStudentId(null)}
+          onChanged={fetchStudents}
+        />
+      )}
 
       {/* Modal - Add Student */}
       {isAddModalOpen && (

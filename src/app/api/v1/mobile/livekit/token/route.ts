@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
-import { createLivekitToken, getLivekitConfig } from "@/lib/livekit";
+import { closeStaleVideoRooms, createLivekitToken, getLivekitConfig } from "@/lib/livekit";
 
 async function handle(req: NextRequest, body: { room?: string; force?: boolean }) {
   try {
@@ -28,6 +28,7 @@ async function handle(req: NextRequest, body: { room?: string; force?: boolean }
       body.room || req.nextUrl.searchParams.get("room") || studentGroups[0].name;
     const force = body.force === true || req.nextUrl.searchParams.get("force") === "true";
 
+    await closeStaleVideoRooms();
     // Faqat o'quvchining o'z guruhlaridagi efirlar
     const activeVideoRoom = await prisma.videoRoom.findFirst({
       where: {

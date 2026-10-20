@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { notifyGroupStudents } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
+import { closeStaleVideoRooms } from "@/lib/livekit";
 
 export async function GET(req: NextRequest) {
   try {
+    await closeStaleVideoRooms();
     const room = req.nextUrl.searchParams.get("room");
 
     if (!room) {
@@ -106,6 +108,35 @@ export async function POST(req: NextRequest) {
 
     const decodedRoom = decodeURIComponent(room).trim();
 
+    // Ustoz brauzeridan "efir tirik" signali (har 30 soniyada)
+    if (action === "heartbeat") {
+      const now = new Date();
+      const active = await prisma.videoRoom.findFirst({
+        where: { livekitRoom: decodedRoom, endedAt: null },
+        orderBy: { startedAt: "desc" },
+      });
+      if (active) {
+        if (!(await canAccessGroup(session, active.groupId))) return forbidden();
+        await prisma.videoRoom.update({ where: { id: active.id }, data: { lastSeenAt: now } });
+        return NextResponse.json({ success: true, isLive: true });
+      }
+      // Kompyuter uxlab qolib, efir signal yo'qligi uchun yopilgan bo'lsa — jimgina qayta ochamiz
+      // (o'quvchilarga qayta bildirishnoma yubormasdan)
+      const recent = await prisma.videoRoom.findFirst({
+        where: { livekitRoom: decodedRoom, endedAt: { gte: new Date(now.getTime() - 15 * 60 * 1000) } },
+        orderBy: { endedAt: "desc" },
+      });
+      if (recent && recent.lastSeenAt && recent.endedAt && recent.endedAt.getTime() === recent.lastSeenAt.getTime()) {
+        if (!(await canAccessGroup(session, recent.groupId))) return forbidden();
+        await prisma.videoRoom.update({
+          where: { id: recent.id },
+          data: { endedAt: null, duration: null, lastSeenAt: now },
+        });
+        return NextResponse.json({ success: true, isLive: true, resumed: true });
+      }
+      return NextResponse.json({ success: true, isLive: false });
+    }
+
     if (action === "end") {
       const existing = await prisma.videoRoom.findFirst({
         where: { livekitRoom: decodedRoom, endedAt: null },
@@ -172,11 +203,26 @@ export async function POST(req: NextRequest) {
     if (videoRoom) {
       // Boshqa guruhning xonasini egallab olishga yo'l qo'ymaymiz
       if (!(await canAccessGroup(session, videoRoom.groupId))) return forbidden();
+      // Efir allaqachon davom etmoqda (sahifa yangilandi yoki ikkinchi oyna) —
+      // boshlanish vaqtini buzmaymiz va o'quvchilarga qayta bildirishnoma yubormaymiz
+      if (!videoRoom.endedAt) {
+        await prisma.videoRoom.update({ where: { id: videoRoom.id }, data: { lastSeenAt: new Date() } });
+        return NextResponse.json({
+          success: true,
+          isLive: true,
+          resumed: true,
+          room: decodedRoom,
+          startedAt: videoRoom.startedAt.toISOString(),
+          teacherName: `${teacher.user.firstName} ${teacher.user.lastName}`,
+        });
+      }
       videoRoom = await prisma.videoRoom.update({
         where: { id: videoRoom.id },
         data: {
           startedAt: new Date(),
+          lastSeenAt: new Date(),
           endedAt: null,
+          duration: null,
           teacherId: teacher.id,
           groupId: group.id,
         },
@@ -188,6 +234,7 @@ export async function POST(req: NextRequest) {
           teacherId: teacher.id,
           groupId: group.id,
           startedAt: new Date(),
+          lastSeenAt: new Date(),
           endedAt: null,
         },
       });

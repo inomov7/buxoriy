@@ -48,7 +48,11 @@ export async function POST(req: NextRequest) {
     }
 
     await prisma.$transaction([
-      prisma.user.update({ where: { id: user.id }, data: { password: await hashPassword(newPassword) } }),
+      prisma.user.update({
+        where: { id: user.id },
+        // Parol tiklanganda boshqa qurilmalardagi eski sessiyalar ham yopiladi
+        data: { password: await hashPassword(newPassword), sessionVersion: { increment: 1 } },
+      }),
       prisma.passwordReset.update({ where: { id: pending.id }, data: { usedAt: new Date() } }),
     ]);
     resetLimit(`login:phone:${phone}`);

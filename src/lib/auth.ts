@@ -21,6 +21,8 @@ export interface JWTPayload {
   role: string;
   firstName: string;
   lastName: string;
+  /** User.sessionVersion — mos kelmasa token bekor qilingan hisoblanadi */
+  sv?: number;
 }
 
 export async function createToken(payload: JWTPayload): Promise<string> {

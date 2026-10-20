@@ -25,22 +25,27 @@ export async function GET() {
           },
         },
         subscriptions: {
-          orderBy: { createdAt: "desc" },
+          orderBy: { endDate: "desc" },
           take: 1,
+          select: { status: true, endDate: true },
         },
-        attendances: true,
-        grades: true,
+        attendances: { select: { status: true } },
       },
       orderBy: { createdAt: "desc" },
     });
 
+    const now = Date.now();
     const formatted = students.map((s) => {
       const activeGroup = s.groupStudents[0]?.group;
-      const presentCount = s.attendances.filter((a) => a.status === "PRESENT").length;
-      const attendanceRate =
-        s.attendances.length > 0
-          ? Math.round((presentCount / s.attendances.length) * 100)
-          : 90;
+      const counted = s.attendances;
+      const presentCount = counted.filter((a) => a.status !== "ABSENT").length;
+      // Davomat yozuvi bo'lmasa — ko'rsatkich yo'q (null), o'ylab topilgan raqam emas
+      const attendanceRate = counted.length > 0 ? Math.round((presentCount / counted.length) * 100) : null;
+
+      const sub = s.subscriptions[0];
+      const subActive = Boolean(sub && sub.status === "ACTIVE" && sub.endDate.getTime() >= now);
+      const daysLeft = sub ? Math.ceil((sub.endDate.getTime() - now) / 86_400_000) : null;
+      const status = !s.user.isActive ? "FROZEN" : subActive || !sub ? "ACTIVE" : "DEBTOR";
 
       return {
         id: s.id,
@@ -51,10 +56,11 @@ export async function GET() {
         teacherName: activeGroup?.teacher
           ? `${activeGroup.teacher.user.firstName} ${activeGroup.teacher.user.lastName}`
           : "Biriktirilmagan",
-        balance: s.subscriptions[0]?.status === "ACTIVE" ? 500000 : 0,
-        status: s.user.isActive ? "ACTIVE" : "FROZEN",
+        subscription: sub ? { active: subActive, daysLeft, endDate: sub.endDate.toISOString() } : null,
+        status,
         enrolledAt: s.createdAt.toLocaleDateString("ru-RU"),
         attendanceRate,
+        lastLoginAt: s.user.lastLoginAt?.toISOString() ?? null,
       };
     });
 

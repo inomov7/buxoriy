@@ -27,6 +27,7 @@ async function handle(room: string | null, username: string | null) {
     const session = await getSession();
     let identity: string;
     let name: string;
+    let isStaff = false;
 
     if (session && (session.role === "OWNER" || session.role === "TEACHER")) {
       if (session.role === "TEACHER") {
@@ -42,6 +43,7 @@ async function handle(room: string | null, username: string | null) {
         }
       }
       identity = `staff-${session.userId}`;
+      isStaff = true;
       name = `${session.firstName} ${session.lastName}`;
     } else {
       const activeRoom = await findActiveVideoRoom(room);
@@ -52,7 +54,7 @@ async function handle(room: string | null, username: string | null) {
       name = sanitizeDisplayName(username, `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
     }
 
-    const token = await createLivekitToken({ identity, name, room });
+    const token = await createLivekitToken({ identity, name, room, isStaff });
     return NextResponse.json({ token, wsUrl: config.wsUrl, identity, room });
   } catch (error) {
     console.error("LiveKit token xatosi:", error);

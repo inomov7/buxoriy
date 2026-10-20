@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
+import { closeStaleVideoRooms } from "@/lib/livekit";
 import { nextScheduledLesson } from "@/lib/schedule";
 
 export async function GET(req: NextRequest) {
+  // Ustozi uzilib qolgan efirlar "jonli" bo'lib ko'rinmasin
+  await closeStaleVideoRooms();
   try {
     const student = await getMobileStudent(req);
     if (!student) {

@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
       role: "student",
       firstName: user.firstName,
       lastName: user.lastName,
+      sv: user.sessionVersion,
     });
 
     // Response matching Flutter User model
