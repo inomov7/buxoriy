@@ -88,7 +88,7 @@ export async function activeSessionWhere() {
 
 export function describeDevice(userAgent: string | null, channel: SessionChannel, hint?: string | null): string {
   const cleanHint = hint?.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60);
-  if (cleanHint) return cleanHint;
+  if (cleanHint) return channel === "mobile" ? `Mobil ilova · ${cleanHint}` : cleanHint;
   const ua = userAgent ?? "";
   const os = /iPhone/.test(ua)
     ? "iPhone"
