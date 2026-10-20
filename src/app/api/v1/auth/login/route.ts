@@ -4,6 +4,7 @@ import { createToken, verifyPassword } from "@/lib/auth";
 import { loginSchema } from "@/schemas/auth";
 import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
+import { openSession, SessionLimitError } from "@/lib/sessions";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -81,6 +82,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Har bir kirish — alohida sessiya (chegara to'lgan bo'lsa siyosatga ko'ra)
+    let sid: string;
+    try {
+      sid = await openSession(user, request, "web");
+    } catch (e) {
+      if (e instanceof SessionLimitError) {
+        return NextResponse.json({ success: false, error: e.message }, { status: 409 });
+      }
+      throw e;
+    }
+
     // Create JWT token
     const token = await createToken({
       userId: user.id,
@@ -88,6 +100,7 @@ export async function POST(request: NextRequest) {
       role: user.role,
       firstName: user.firstName,
       lastName: user.lastName,
+      sid,
     });
 
     loginSucceeded(normalizedPhone);

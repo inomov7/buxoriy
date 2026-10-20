@@ -7,6 +7,7 @@ import { generatePassword } from "@/lib/passwords";
 import { normalizeUzPhone, sendSms, smsStatusLabel } from "@/lib/sms";
 import { getCenterSettings } from "@/lib/center";
 import { reset as resetLimit } from "@/lib/rate-limit";
+import { revokeUserSessions } from "@/lib/sessions";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -101,6 +102,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         prisma.deviceToken.deleteMany({ where: { userId: user.id } }),
       ]);
       resetLimit(`login:phone:${user.phone}`);
+      await revokeUserSessions(user.id, "password", session.userId);
       await audit(session.userId, "STUDENT_PASSWORD_RESET", "User", user.id, {
         newValue: { by: "admin", sms: body.sendSms === true },
       });
@@ -134,6 +136,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } }),
         prisma.deviceToken.deleteMany({ where: { userId: user.id } }),
       ]);
+      await revokeUserSessions(user.id, "admin", session.userId);
       await audit(session.userId, "STUDENT_LOGOUT_ALL", "User", user.id);
       return NextResponse.json({ success: true });
     }
@@ -147,6 +150,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         }),
         ...(isActive ? [] : [prisma.deviceToken.deleteMany({ where: { userId: user.id } })]),
       ]);
+      if (!isActive) await revokeUserSessions(user.id, "blocked", session.userId);
       await audit(session.userId, isActive ? "STUDENT_UNBLOCK" : "STUDENT_BLOCK", "User", user.id);
       return NextResponse.json({ success: true, isActive });
     }
@@ -177,6 +181,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         }),
         prisma.student.update({ where: { id: student.id }, data: { notes } }),
       ]);
+      if (phoneChanged) await revokeUserSessions(user.id, "admin", session.userId);
       await audit(session.userId, "STUDENT_UPDATE", "Student", student.id, {
         oldValue: { firstName: user.firstName, lastName: user.lastName, phone: user.phone },
         newValue: { firstName, lastName, phone },

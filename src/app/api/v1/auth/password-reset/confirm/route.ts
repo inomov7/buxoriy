@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { reset as resetLimit } from "@/lib/rate-limit";
 import { passwordProblem } from "@/lib/passwords";
+import { revokeUserSessions } from "@/lib/sessions";
 import { codeMatches, MAX_CODE_ATTEMPTS, normalizePhone } from "@/lib/password-reset";
 
 const INVALID = "Kod noto'g'ri yoki muddati o'tgan";
@@ -56,6 +57,7 @@ export async function POST(req: NextRequest) {
       prisma.passwordReset.update({ where: { id: pending.id }, data: { usedAt: new Date() } }),
     ]);
     resetLimit(`login:phone:${phone}`);
+    await revokeUserSessions(user.id, "password", user.id);
     await audit(user.id, "PASSWORD_RESET", "User", user.id, { newValue: { via: "sms" } });
 
     return NextResponse.json({ success: true });

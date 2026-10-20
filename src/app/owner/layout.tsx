@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requirePanelSession } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
 
 export default async function OwnerLayout({
@@ -7,15 +6,7 @@ export default async function OwnerLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  if (session.role !== "OWNER") {
-    redirect("/login");
-  }
+  const session = await requirePanelSession("OWNER");
 
   return (
     <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))]">

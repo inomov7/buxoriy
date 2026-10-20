@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
   GraduationCap, 
@@ -19,6 +19,16 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // Sessiya administrator tomonidan tugatilgan yoki muddati o'tgan bo'lsa — sababini ko'rsatamiz
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") !== "session_ended") return;
+    const t = setTimeout(
+      () => setError("Sessiyangiz tugatildi yoki muddati o'tdi. Iltimos, qayta kiring."),
+      0
+    );
+    return () => clearTimeout(t);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -199,7 +209,8 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Login Cards */}
+          {/* Quick Login Cards — faqat ishlab chiqishda; production build'ga test parollari tushmaydi */}
+          {process.env.NODE_ENV === "development" && (
           <div className="mt-8 pt-6 border-t border-[hsl(var(--border))]">
             <p className="text-xs font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))] mb-3 text-center">
               Tezkor kirish (Tizim akkauntlari)
@@ -257,6 +268,7 @@ export default function LoginPage() {
               Standart kirish paroli: <code className="px-1.5 py-0.5 rounded bg-muted text-foreground font-mono">123456</code>
             </p>
           </div>
+          )}
 
           <p className="text-center text-xs text-[hsl(var(--muted-foreground))] mt-6">
             Ta&apos;lim Markazi ERP & CRM © 2026. Barcha huquqlar himoyalangan.

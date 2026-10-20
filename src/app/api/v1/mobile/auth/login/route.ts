@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { verifyPassword, createToken } from "@/lib/auth";
 import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
+import { openSession, SessionLimitError } from "@/lib/sessions";
 
 export async function POST(req: NextRequest) {
   try {
@@ -90,6 +91,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Har bir telefon — alohida sessiya (chegara to'lgan bo'lsa siyosatga ko'ra)
+    let sid: string;
+    try {
+      sid = await openSession(user, req, "mobile");
+    } catch (e) {
+      if (e instanceof SessionLimitError) {
+        return NextResponse.json({ error: e.message }, { status: 409 });
+      }
+      throw e;
+    }
+
     loginSucceeded(cleanPhone);
     await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: "STUDENT", channel: "mobile" } });
 
@@ -107,6 +119,7 @@ export async function POST(req: NextRequest) {
       firstName: user.firstName,
       lastName: user.lastName,
       sv: user.sessionVersion,
+      sid,
     });
 
     // Response matching Flutter User model

@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { requirePanelSession } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
 import { LiveStreamProvider } from "@/components/live/live-stream-context";
 
@@ -8,15 +7,7 @@ export default async function TeacherLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getSession();
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  if (session.role !== "TEACHER") {
-    redirect("/login");
-  }
+  const session = await requirePanelSession("TEACHER");
 
   return (
     <LiveStreamProvider>

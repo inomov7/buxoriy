@@ -33,6 +33,8 @@ model User {
   isActive       Boolean    @default(true)
   // Oshirilsa — eski tokenlar (barcha qurilmalardagi sessiyalar) bekor bo'ladi
   sessionVersion Int        @default(0)
+  // Shu foydalanuvchi uchun bir vaqtdagi sessiyalar chegarasi (null — rol bo'yicha umumiy qoida)
+  maxSessions    Int?
   lastLoginAt    DateTime?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
@@ -54,10 +56,33 @@ model User {
   passwordResets     PasswordReset[]
   smsLogs            SmsLog[]            @relation("SmsSentBy")
   announcements      Announcement[]      @relation("AnnouncementAuthor")
+  sessions           UserSession[]
 
   @@index([phone])
   @@index([role])
   @@index([isActive])
+}
+
+// Har bir kirish (brauzer yoki telefon) — alohida sessiya. Token faqat sessiya faol bo'lsa ishlaydi.
+model UserSession {
+  id            String    @id @default(cuid())
+  userId        String
+  channel       String // "web" | "mobile"
+  device        String? // "Chrome · macOS", "iPhone" ...
+  userAgent     String?
+  ip            String?
+  createdAt     DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  // "logout" | "admin" | "limit" | "password" | "blocked" | "self"
+  revokedReason String?
+  revokedById   String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([revokedAt, lastSeenAt])
 }
 
 model CustomRole {
@@ -844,5 +869,14 @@ model CenterSettings {
   telegram                String   @default("")
   workingHours            String   @default("")
   defaultSubscriptionDays Int      @default(30)
+  // Bir login bilan bir vaqtda nechta faol sessiya bo'lishi mumkin (0 — cheklanmagan)
+  maxSessionsOwner        Int      @default(0)
+  maxSessionsTeacher      Int      @default(2)
+  maxSessionsOperator     Int      @default(2)
+  maxSessionsStudent      Int      @default(2)
+  // Chegara to'lganda: "REPLACE_OLDEST" — eng eskisi chiqariladi, "BLOCK_NEW" — yangi kirish rad etiladi
+  sessionLimitMode        String   @default("REPLACE_OLDEST")
+  // Shuncha kun faollik bo'lmasa sessiya tugaydi (0 — o'chirilgan)
+  sessionIdleDays         Int      @default(7)
   updatedAt               DateTime @updatedAt
 }

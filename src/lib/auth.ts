@@ -1,45 +1,15 @@
-import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
+import { verifyToken, type JWTPayload } from "@/lib/jwt";
+import { isSessionActive } from "@/lib/sessions";
 
-let cachedSecret: Uint8Array | null = null;
+export { createToken, verifyToken } from "@/lib/jwt";
+export type { JWTPayload } from "@/lib/jwt";
 
-// Resolved lazily so `next build` works without secrets, but any request
-// fails loudly instead of signing tokens with a guessable fallback.
-function getJwtSecret(): Uint8Array {
-  if (cachedSecret) return cachedSecret;
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_SECRET kamida 32 belgidan iborat bo'lishi shart (.env)");
-  }
-  cachedSecret = new TextEncoder().encode(secret);
-  return cachedSecret;
-}
-
-export interface JWTPayload {
-  userId: string;
-  phone: string;
-  role: string;
-  firstName: string;
-  lastName: string;
-  /** User.sessionVersion — mos kelmasa token bekor qilingan hisoblanadi */
-  sv?: number;
-}
-
-export async function createToken(payload: JWTPayload): Promise<string> {
-  return new SignJWT({ ...payload })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(getJwtSecret());
-}
-
-export async function verifyToken(token: string): Promise<JWTPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    return payload as unknown as JWTPayload;
-  } catch {
-    return null;
-  }
+/** Token imzosi to'g'ri va sessiyasi admin tomonidan tugatilmagan bo'lsa — foydalanuvchi. */
+async function resolve(token: string): Promise<JWTPayload | null> {
+  const payload = await verifyToken(token);
+  if (!payload) return null;
+  return (await isSessionActive(payload)) ? payload : null;
 }
 
 export async function getSession(): Promise<JWTPayload | null> {
@@ -50,7 +20,7 @@ export async function getSession(): Promise<JWTPayload | null> {
     if (authHeader?.startsWith("Bearer ")) {
       const token = authHeader.substring(7).trim();
       if (token) {
-        const payload = await verifyToken(token);
+        const payload = await resolve(token);
         if (payload) return payload;
       }
     }
@@ -61,7 +31,7 @@ export async function getSession(): Promise<JWTPayload | null> {
     const cookieStore = await cookies();
     const token = cookieStore.get("auth-token")?.value;
     if (token) {
-      return verifyToken(token);
+      return resolve(token);
     }
   } catch (_) {}
 

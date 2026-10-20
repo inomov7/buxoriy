@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyToken } from "@/lib/auth";
+// Middleware bazaga ulanmaydi — faqat imzo; tugatilgan sessiyani sahifa/API tekshiradi
+import { verifyToken } from "@/lib/jwt";
 
 const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account"];
 

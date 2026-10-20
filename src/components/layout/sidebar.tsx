@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -38,6 +38,7 @@ import {
   Menu,
   X,
   Target,
+  MonitorSmartphone,
 } from "lucide-react";
 
 interface NavItem {
@@ -66,6 +67,7 @@ const ownerNavItems: NavItem[] = [
   { title: "Chat monitoring", href: "/owner/chat-monitoring", icon: <MessageSquare className="w-5 h-5" /> },
   { title: "E'lonlar va SMS", href: "/owner/announcements", icon: <Megaphone className="w-5 h-5" /> },
   { title: "Faoliyat tarixi", href: "/owner/audit-logs", icon: <ScrollText className="w-5 h-5" /> },
+  { title: "Sessiyalar", href: "/owner/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
   { title: "Sozlamalar", href: "/owner/settings", icon: <Settings className="w-5 h-5" /> },
 ];
 
@@ -74,6 +76,7 @@ const callCenterNavItems: NavItem[] = [
   { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
   { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
   { title: "O'quvchilar", href: "/call-center/students", icon: <Users className="w-5 h-5" /> },
+  { title: "Sessiyalar", href: "/call-center/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
 const teacherNavItems: NavItem[] = [
@@ -89,6 +92,7 @@ const teacherNavItems: NavItem[] = [
   { title: "Kutubxona", href: "/teacher/library", icon: <Library className="w-5 h-5" /> },
   { title: "Bildirishnomalar", href: "/teacher/notifications", icon: <Bell className="w-5 h-5" /> },
   { title: "Profil", href: "/teacher/profile", icon: <UserCircle className="w-5 h-5" /> },
+  { title: "Qurilmalarim", href: "/teacher/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
 export function Sidebar({ role, userName, userRole }: SidebarProps) {
@@ -97,6 +101,25 @@ export function Sidebar({ role, userName, userRole }: SidebarProps) {
   const { theme, setTheme } = useTheme();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  // Administrator sessiyani tugatsa — sahifa darhol login'ga o'tadi (keyingi bosishni kutmasdan)
+  useEffect(() => {
+    const check = async () => {
+      try {
+        const res = await fetch("/api/v1/sessions/current", { cache: "no-store" });
+        if (res.status === 401) window.location.href = "/api/v1/auth/logout?reason=session_ended";
+      } catch {
+        // tarmoq yo'q — keyingi tekshiruvda
+      }
+    };
+    const id = setInterval(check, 30_000);
+    const onFocus = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, []);
 
   const navItems =
     role === "OWNER"
