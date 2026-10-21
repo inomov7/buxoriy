@@ -20,6 +20,12 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
+    // Raqam istalgan ko'rinishda kiritilishi mumkin: "90 123 45 67", "+998 (90) 123-45-67", "998901234567"
+    if (typeof body?.phone === "string") {
+      const digits = body.phone.replace(/\D/g, "");
+      body.phone = `+${digits.length === 9 ? `998${digits}` : digits}`;
+    }
+
     // Validate input
     const result = loginSchema.safeParse(body);
     if (!result.success) {
