@@ -721,6 +721,8 @@ model LibraryFile {
   url          String
   size         Int?
   uploadedById String
+  // Jonli darsda ko'rsatish uchun tayyorlangan nusxa: { pages: string[] } yoki { video: string }
+  liveCache    Json?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 

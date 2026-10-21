@@ -25,6 +25,7 @@ import {
   Maximize,
   Minimize,
   Square,
+  BookOpen,
 } from "lucide-react";
 import type { LibraryItem, PresentationState, Stroke } from "@/lib/presentation";
 import { decodeLiveMessage, encodeLiveMessage, type LiveDataMessage } from "./live-config";
@@ -826,6 +827,18 @@ async function uploadAll(roomName: string, blobs: Blob[], onProgress: (done: num
   return urls;
 }
 
+interface LibraryLiveItem {
+  id: string;
+  title: string;
+  type: string;
+  course: string;
+  ownCourse: boolean;
+  kind: "pdf" | "video" | "image";
+  ready: boolean;
+  pages: string[];
+  video: string | null;
+}
+
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export function PresentationLauncher({
@@ -840,6 +853,75 @@ export function PresentationLauncher({
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [libItems, setLibItems] = useState<LibraryLiveItem[] | null>(null);
+  const [libQuery, setLibQuery] = useState("");
+
+  // Kutubxona materiallari (shu guruh kursi birinchi)
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/v1/live/library?room=${encodeURIComponent(roomName)}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => alive && setLibItems(Array.isArray(data) ? data : []))
+      .catch(() => alive && setLibItems([]));
+    return () => {
+      alive = false;
+    };
+  }, [roomName]);
+
+  /** Kutubxonadagi kitob/videoni ochish: birinchi marta tayyorlanadi, keyin darhol ochiladi. */
+  const openFromLibrary = async (item: LibraryLiveItem) => {
+    setError(null);
+    const id = `lib-${item.id}`;
+    try {
+      if (item.kind === "video") {
+        setProgress(item.video ? "Ochilmoqda..." : "Video serverga ko'chirilmoqda (birinchi marta biroz vaqt oladi)...");
+        const res = await fetch(`/api/v1/live/library/${item.id}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "import_video" }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Videoni ochib bo'lmadi");
+        await api.open({ kind: "video", id, title: item.title, url: data.video, playing: false, position: 0, at: 0 });
+      } else {
+        let pages = item.pages;
+        if (pages.length === 0) {
+          setProgress("Kitob yuklab olinmoqda...");
+          const res = await fetch(`/api/v1/live/library/${item.id}`);
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || "Kitobni yuklab bo'lmadi");
+          }
+          const blob = await res.blob();
+          let blobs: Blob[];
+          if (blob.type.startsWith("image/")) {
+            blobs = [blob];
+          } else {
+            const file = new File([blob], `${item.title}.pdf`, { type: "application/pdf" });
+            blobs = await pdfToImages(file, (d, t) => setProgress(`Sahifalar tayyorlanmoqda: ${d} / ${t}`));
+          }
+          pages = await uploadAll(roomName, blobs, (d) => setProgress(`Yuklanmoqda: ${d} / ${blobs.length}`));
+          // Keyingi safar (boshqa guruhda ham) darhol ochilishi uchun eslab qolamiz
+          await fetch(`/api/v1/live/library/${item.id}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "cache_pages", pages }),
+          }).catch(() => {});
+        }
+        setProgress("Ochilmoqda...");
+        await api.open({ kind: "slides", id, title: item.title, slides: pages, page: 0 });
+      }
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Xatolik yuz berdi");
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const filteredLib = (libItems ?? []).filter((i) =>
+    `${i.title} ${i.course}`.toLowerCase().includes(libQuery.trim().toLowerCase())
+  );
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -962,6 +1044,59 @@ export function PresentationLauncher({
         </button>
 
         {error && <p className="p-3 rounded-xl bg-red-500/15 text-red-300 text-xs">{error}</p>}
+
+        {/* Kutubxonadan kitob yoki video */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-white/70 flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-400" /> Kutubxonadan
+            </h4>
+            {libItems && libItems.length > 4 && (
+              <input
+                value={libQuery}
+                onChange={(e) => setLibQuery(e.target.value)}
+                placeholder="Qidirish..."
+                className="h-8 px-3 rounded-lg bg-white/10 border border-white/10 text-xs text-white placeholder-white/40 outline-none focus:border-amber-400"
+              />
+            )}
+          </div>
+          {libItems === null ? (
+            <div className="py-3 flex justify-center">
+              <Loader2 className="w-4 h-4 animate-spin text-white/50" />
+            </div>
+          ) : filteredLib.length === 0 ? (
+            <p className="text-xs text-white/40">Kutubxonada mos material yo&apos;q</p>
+          ) : (
+            <ul className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {filteredLib.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => openFromLibrary(item)}
+                    className="w-full flex items-center gap-3 p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-left cursor-pointer disabled:cursor-wait"
+                  >
+                    {item.kind === "video" ? (
+                      <Film className="w-4 h-4 text-pink-400 shrink-0" />
+                    ) : (
+                      <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="block truncate text-sm">{item.title}</span>
+                      <span className="block truncate text-[11px] text-white/40">
+                        {item.course}
+                        {item.ownCourse && " · shu guruh kursi"}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-white/40 shrink-0">
+                      {item.pages.length > 0 ? `${item.pages.length} sahifa` : item.video ? "tayyor" : "ochish"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         {api.library.length > 0 && (
           <div className="space-y-2">

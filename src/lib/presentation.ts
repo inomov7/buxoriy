@@ -225,3 +225,56 @@ export async function saveLiveFile(file: File) {
   }
   return { url: `${LIVE_URL_PREFIX}${filename}`, kind: detected.kind, size: file.size };
 }
+
+/**
+ * Tashqi manbadan (kutubxona havolasi) kelgan videoni oqim holida saqlaydi —
+ * hajm chegarasi yozish davomida tekshiriladi, fayl turi birinchi baytlardan aniqlanadi.
+ */
+export async function saveLiveVideoFromStream(body: ReadableStream<Uint8Array>) {
+  const dir = path.join(UPLOAD_DIR, "live");
+  await fs.mkdir(dir, { recursive: true });
+  const tmp = path.join(dir, `tmp_${randomUUID()}`);
+  let size = 0;
+  let head = Buffer.alloc(0);
+  const counter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > VIDEO_MAX_BYTES) {
+        controller.error(new UploadError(`Video ${Math.round(VIDEO_MAX_BYTES / 1024 / 1024)} MB dan katta`, 413));
+        return;
+      }
+      if (head.length < 16) head = Buffer.concat([head, Buffer.from(chunk.subarray(0, 16))]);
+      controller.enqueue(chunk);
+    },
+  });
+  try {
+    await pipeline(
+      Readable.fromWeb(body.pipeThrough(counter) as unknown as import("stream/web").ReadableStream),
+      createWriteStream(tmp)
+    );
+    const detected = sniff(head);
+    if (!detected || detected.kind !== "video") throw new UploadError("Havoladagi fayl MP4/WEBM video emas", 415);
+    const filename = `video_${randomUUID()}${detected.ext}`;
+    await fs.rename(tmp, path.join(dir, filename));
+    return { url: `${LIVE_URL_PREFIX}${filename}`, size };
+  } catch (e) {
+    await fs.rm(tmp, { force: true });
+    throw e;
+  }
+}
+
+export interface LibraryLiveCache {
+  pages?: string[];
+  video?: string;
+}
+
+export function readLiveCache(raw: unknown): LibraryLiveCache {
+  if (!raw || typeof raw !== "object") return {};
+  const c = raw as Record<string, unknown>;
+  return {
+    pages: Array.isArray(c.pages) && c.pages.every(isOwnLiveUrl) ? (c.pages as string[]) : undefined,
+    video: isOwnLiveUrl(c.video) ? c.video : undefined,
+  };
+}
+
+export { isOwnLiveUrl };
