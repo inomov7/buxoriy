@@ -101,7 +101,9 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - taqdimot fayli yuklash — katta videolar middleware'ning 10 MB tana chegarasidan o'tmaydi;
+     *   route o'zi avtorizatsiyani tekshiradi
      */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/v1/live/presentation/upload).*)",
   ],
 };

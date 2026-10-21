@@ -42,10 +42,13 @@ import {
   Hand,
   RefreshCw,
   Settings2,
+  Presentation,
+  X,
 } from "lucide-react";
 import { LiveAttendanceModal } from "./live-attendance-modal";
 import { useLiveStream } from "./live-stream-context";
 import { LIVE_ROOM_OPTIONS, decodeLiveMessage, encodeLiveMessage } from "./live-config";
+import { PresentationLauncher, PresentationStage, usePresentation } from "./presentation";
 
 interface LiveClassroomProps {
   roomName: string;
@@ -241,6 +244,9 @@ export function ClassroomView({
   const [raisedHands, setRaisedHands] = useState<Record<string, string>>({});
   const [myHandRaised, setMyHandRaised] = useState(false);
   const [lessonEnded, setLessonEnded] = useState(false);
+  // Taqdimot (PDF, rasmlar, video, doska) — hamma qurilmada sinxron
+  const presentation = usePresentation(roomName, Boolean(isTeacher));
+  const [isLauncherOpen, setIsLauncherOpen] = useState(false);
 
   // Ustoz mikrofon/kamerani o'zgartirsa — qayta ulanishda shu holat tiklanadi
   const syncMedia = () => {
@@ -664,6 +670,18 @@ export function ClassroomView({
       <div className="flex-1 w-full h-full relative overflow-hidden flex pt-14 pb-20">
         {/* Main Video Viewport */}
         <div className="flex-1 h-full relative flex items-center justify-center">
+          {presentation.state ? (
+            <div className="relative w-full h-full">
+              <PresentationStage api={presentation} isTeacher={Boolean(isTeacher)} />
+              {/* Taqdimot paytida ustoz kamerasi burchakda */}
+              {hasCamera && (
+                <div className="absolute bottom-20 right-4 z-20 w-40 sm:w-52 aspect-video rounded-xl overflow-hidden border-2 border-white/20 shadow-2xl bg-neutral-900">
+                  <VideoTrack trackRef={activeCameraTrack} className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           {/* SCENARIO 1: Both Screen Share & Camera are active */}
           {hasScreen && hasCamera && (
             <>
@@ -855,6 +873,8 @@ export function ClassroomView({
                 </div>
               </div>
             )
+          )}
+                  </>
           )}
         </div>
 
@@ -1193,6 +1213,35 @@ export function ClassroomView({
             </>
           )}
 
+          {/* Taqdimot: fayl/video/doska ochish va yopish (Teacher only) */}
+          {isTeacher && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsLauncherOpen(true)}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                  presentation.state
+                    ? "bg-amber-400 text-amber-950 shadow-lg shadow-amber-400/30"
+                    : "bg-white/10 hover:bg-white/20 text-white"
+                }`}
+                title="PDF, rasm yoki videoni hamma o'quvchilarga ko'rsatish"
+              >
+                <Presentation className="w-4 h-4" />
+                <span className="whitespace-nowrap">Taqdimot</span>
+              </button>
+              {presentation.state && (
+                <button
+                  type="button"
+                  onClick={() => presentation.open(null).catch(() => {})}
+                  className="p-3 rounded-xl bg-white/10 hover:bg-red-500/30 text-white transition-all cursor-pointer"
+                  title="Taqdimotni yopish — o'quvchilar yana kamera/ekranni ko'radi"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </>
+          )}
+
           {/* Davomat & 5-ballik Baholash Button (Teacher only) */}
           {isTeacher && (
             <button
@@ -1263,6 +1312,10 @@ export function ClassroomView({
           )}
         </div>
       </div>
+
+      {isTeacher && isLauncherOpen && (
+        <PresentationLauncher api={presentation} roomName={roomName} onClose={() => setIsLauncherOpen(false)} />
+      )}
 
       {/* Live Attendance & 5-point Grading Modal */}
       {isTeacher && (

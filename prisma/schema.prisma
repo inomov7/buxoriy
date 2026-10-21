@@ -880,3 +880,17 @@ model CenterSettings {
   sessionIdleDays         Int      @default(7)
   updatedAt               DateTime @updatedAt
 }
+
+// Jonli darsdagi taqdimot (PDF sahifalari, rasmlar yoki video) — kech qo'shilgan o'quvchi ham
+// joriy sahifa/video holatini shu yerdan oladi. Har bir xona uchun bitta qator.
+model LivePresentation {
+  id          String   @id @default(cuid())
+  room        String   @unique
+  // Joriy holat: { kind: "slides" | "video", ... } yoki null
+  state       Json?
+  // Shu xonada oldin ochilgan taqdimotlar (qayta ochish uchun, oxirgi 15 ta)
+  library     Json     @default("[]")
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}

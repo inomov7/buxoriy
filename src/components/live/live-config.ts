@@ -30,7 +30,17 @@ export type LiveDataMessage =
   | { type: "MUTE_PARTICIPANT"; targetIdentity: string; by?: string; timestamp?: number }
   | { type: "RAISE_HAND"; raised: boolean; name?: string }
   | { type: "LOWER_HAND"; targetIdentity: string }
-  | { type: "LESSON_ENDED" };
+  | { type: "LESSON_ENDED" }
+  // Taqdimot: katta holat bazada, xabarlar kichik (LiveKit ishonchli paketi ~15 KB)
+  /** Taqdimot ochildi/o'zgardi (sahifa qo'shildi va h.k.) — qabul qiluvchi holatni API'dan qayta oladi */
+  | { type: "PRESENTATION_SYNC"; id: string | null }
+  | { type: "PRESENTATION_PAGE"; id: string; page: number }
+  | { type: "PRESENTATION_VIDEO"; id: string; playing: boolean; position: number }
+  /** Ko'rsatkich (lazer) — 0..1 koordinatalar, ishonchsiz kanal orqali */
+  | { type: "PRESENTATION_POINTER"; id: string; x: number; y: number; visible: boolean }
+  | { type: "PRESENTATION_STROKE"; id: string; page: number; stroke: { c: string; w: number; p: number[] } }
+  | { type: "PRESENTATION_UNDO"; id: string; page: number }
+  | { type: "PRESENTATION_CLEAR"; id: string; page: number };
 
 export function encodeLiveMessage(msg: LiveDataMessage) {
   return new TextEncoder().encode(JSON.stringify(msg));
