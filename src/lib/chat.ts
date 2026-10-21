@@ -4,6 +4,15 @@ import { publishChatEvent } from "@/lib/chat-events";
 
 export class ChatInputError extends Error {}
 
+export const staffMessageInclude = {
+  sender: { select: { id: true, firstName: true, lastName: true, role: true, avatar: true } },
+  attachments: true,
+  // Javob berilgan xabarning qisqa ko'rinishi (Telegram'dagidek)
+  replyTo: {
+    select: { id: true, content: true, type: true, isDeleted: true, sender: { select: { firstName: true, lastName: true } } },
+  },
+} as const;
+
 /**
  * Chat xabarini yaratadi. Biriktirma faqat o'zimizning upload endpoint bergan
  * URL bo'lishi mumkin (tashqi havola / javascript: rad etiladi).
@@ -14,6 +23,7 @@ export async function createChatMessage(input: {
   content?: string;
   attachmentUrl?: unknown;
   audioDuration?: unknown;
+  replyToId?: unknown;
 }) {
   const content = typeof input.content === "string" ? input.content.trim() : "";
   const url = input.attachmentUrl || null;
@@ -27,6 +37,17 @@ export async function createChatMessage(input: {
       ? Math.min(Math.round(input.audioDuration), 3600)
       : null;
 
+  // Javob faqat shu xonadagi mavjud xabarga
+  let replyToId: string | null = null;
+  if (typeof input.replyToId === "string" && input.replyToId) {
+    const target = await prisma.message.findFirst({
+      where: { id: input.replyToId, chatRoomId: input.chatRoomId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!target) throw new ChatInputError("Javob berilayotgan xabar topilmadi");
+    replyToId = target.id;
+  }
+
   const fallback =
     kind === "audio" ? `🎤 Ovozli xabar (${duration ?? 0}s)` : kind === "image" ? "📷 Rasm" : "";
 
@@ -36,6 +57,7 @@ export async function createChatMessage(input: {
       senderId: input.senderId,
       content: content || fallback,
       type: kind === "audio" ? "AUDIO" : kind === "image" ? "IMAGE" : "TEXT",
+      replyToId,
       ...(kind
         ? {
             attachments: {
@@ -52,10 +74,7 @@ export async function createChatMessage(input: {
           }
         : {}),
     },
-    include: {
-      sender: { select: { id: true, firstName: true, lastName: true, role: true, avatar: true } },
-      attachments: true,
-    },
+    include: staffMessageInclude,
   });
 
   // Real vaqt: shu xonani tinglayotgan barcha ochiq chatlarga
@@ -84,15 +103,17 @@ export function serializeStaffMessage(m: StaffMessage) {
     type: m.type,
     attachmentUrl: attachment?.url ?? null,
     audioDuration: m.type === "AUDIO" ? attachment?.size ?? null : null,
+    replyTo: m.replyTo
+      ? {
+          id: m.replyTo.id,
+          senderName: `${m.replyTo.sender.firstName} ${m.replyTo.sender.lastName}`,
+          content: m.replyTo.isDeleted ? "Xabar o'chirilgan" : m.replyTo.content.slice(0, 200),
+        }
+      : null,
     time: new Date(m.createdAt).toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" }),
     createdAt: m.createdAt.toISOString(),
   };
 }
-
-export const staffMessageInclude = {
-  sender: { select: { id: true, firstName: true, lastName: true, role: true, avatar: true } },
-  attachments: true,
-} as const;
 
 /** Mobil ilova formati (ChatMessage.fromJson bilan mos). */
 export function serializeMobileMessage(m: StaffMessage, viewerUserId: string, groupId: string) {
@@ -119,10 +140,21 @@ export function serializeMobileMessage(m: StaffMessage, viewerUserId: string, gr
     is_teacher: isTeacher,
     is_me: m.senderId === viewerUserId,
     reply_to_id: m.replyToId,
+    reply_to_content: m.replyTo ? (m.replyTo.isDeleted ? "Xabar o'chirilgan" : m.replyTo.content.slice(0, 200)) : null,
+    reply_to_sender: m.replyTo ? `${m.replyTo.sender.firstName} ${m.replyTo.sender.lastName}` : null,
   };
 }
 
 /** Hodisadagi xabarni bazadan oladi (SSE uchun). */
 export function loadMessage(id: string) {
   return prisma.message.findUnique({ where: { id }, include: staffMessageInclude });
+}
+
+/**
+ * Xabarni o'chirish (yumshoq) — muallif 48 soat ichida o'zi, ustoz/admin istalgan payt.
+ * Ochiq chatlarga real vaqtda "deleted" hodisasi yuboriladi.
+ */
+export async function deleteChatMessage(messageId: string, chatRoomId: string) {
+  await prisma.message.update({ where: { id: messageId }, data: { isDeleted: true } });
+  publishChatEvent({ type: "deleted", chatRoomId, messageId });
 }

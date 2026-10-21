@@ -68,6 +68,8 @@ export default function TeacherChatPage() {
         setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
         setTimeout(scrollToBottom, 50);
       },
+      // O'quvchi xabarini o'chirsa — bu yerda ham darhol yo'qoladi
+      onDeleted: (id) => setMessages((prev) => prev.filter((x) => x.id !== id)),
       onResync: () => {
         if (selectedRoom) fetchMessages(selectedRoom.id);
       },

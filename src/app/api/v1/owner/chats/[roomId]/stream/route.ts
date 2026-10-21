@@ -18,6 +18,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
       if (e.userId === session.userId) return null;
       return { event: "typing", data: { userId: e.userId, name: e.name } };
     }
+    if (e.type === "deleted") return { event: "deleted", data: { id: e.messageId } };
     const m = e.messageId ? await loadMessage(e.messageId) : null;
     return m ? { event: "message", data: serializeStaffMessage(m) } : null;
   });

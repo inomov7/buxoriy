@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
       where: { groupId: group.id },
       include: {
         messages: {
+          where: { isDeleted: false },
           orderBy: { createdAt: "asc" },
           include: staffMessageInclude,
         },
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
         content: body.content,
         attachmentUrl: body.attachmentUrl || body.attachment_url,
         audioDuration,
+        replyToId: body.replyToId ?? body.reply_to_id,
       });
     } catch (e) {
       if (e instanceof ChatInputError) {

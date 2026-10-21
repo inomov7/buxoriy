@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       if (e.userId === student.userId) return null;
       return { event: "typing", data: { user_id: e.userId, name: e.name } };
     }
+    if (e.type === "deleted") return { event: "deleted", data: { id: e.messageId } };
     const m = e.messageId ? await loadMessage(e.messageId) : null;
     if (!m) return null;
     return { event: "message", data: serializeMobileMessage(m, student.userId, group.id) };

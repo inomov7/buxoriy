@@ -8,7 +8,7 @@ import { EventEmitter } from "events";
  * instansiyada (klaster / serverless) Redis Pub/Sub kabi umumiy kanal kerak.
  */
 export interface ChatEvent {
-  type: "message" | "typing";
+  type: "message" | "typing" | "deleted";
   chatRoomId: string;
   messageId?: string;
   userId?: string;

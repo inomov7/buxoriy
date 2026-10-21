@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
  */
 export function useChatStream<T extends { id: string }>(
   url: string | null,
-  handlers: { onMessage: (m: T) => void; onResync?: () => void }
+  handlers: { onMessage: (m: T) => void; onDeleted?: (id: string) => void; onResync?: () => void }
 ) {
   const [live, setLive] = useState(false);
   const [typingName, setTypingName] = useState<string | null>(null);
@@ -35,6 +35,14 @@ export function useChatStream<T extends { id: string }>(
         setTypingName(null);
       } catch {
         // noto'g'ri JSON — e'tiborsiz
+      }
+    });
+    es.addEventListener("deleted", (e) => {
+      try {
+        const data = JSON.parse((e as MessageEvent).data);
+        if (data.id) handlersRef.current.onDeleted?.(data.id);
+      } catch {
+        // e'tiborsiz
       }
     });
     es.addEventListener("typing", (e) => {
