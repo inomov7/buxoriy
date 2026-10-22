@@ -39,6 +39,11 @@ import {
   X,
   Target,
   MonitorSmartphone,
+  Trophy,
+  Layers3,
+  CalendarX,
+  Mail,
+  Gift,
 } from "lucide-react";
 
 interface NavItem {
@@ -60,7 +65,12 @@ const ownerNavItems: NavItem[] = [
   { title: "O'qituvchilar", href: "/owner/teachers", icon: <GraduationCap className="w-5 h-5" /> },
   { title: "Guruhlar", href: "/owner/groups", icon: <Layers className="w-5 h-5" /> },
   { title: "Kurslar", href: "/owner/courses", icon: <BookOpen className="w-5 h-5" /> },
+  { title: "Reyting", href: "/owner/leaderboard", icon: <Trophy className="w-5 h-5" /> },
+  { title: "Kela olmayman", href: "/owner/absences", icon: <CalendarX className="w-5 h-5" /> },
+  { title: "So'z kartochkalari", href: "/owner/flashcards", icon: <Layers3 className="w-5 h-5" /> },
+  { title: "Shaxsiy xabarlar", href: "/owner/messages", icon: <Mail className="w-5 h-5" /> },
   { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
+  { title: "Takliflar va promo", href: "/owner/promo", icon: <Gift className="w-5 h-5" /> },
   { title: "To'lovlar", href: "/owner/payments", icon: <CreditCard className="w-5 h-5" /> },
   { title: "Abonementlar", href: "/owner/subscriptions", icon: <CalendarClock className="w-5 h-5" /> },
   { title: "Statistika", href: "/owner/statistics", icon: <BarChart3 className="w-5 h-5" /> },
@@ -76,6 +86,9 @@ const callCenterNavItems: NavItem[] = [
   { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
   { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
   { title: "O'quvchilar", href: "/call-center/students", icon: <Users className="w-5 h-5" /> },
+  { title: "Kela olmayman", href: "/call-center/absences", icon: <CalendarX className="w-5 h-5" /> },
+  { title: "Takliflar va promo", href: "/call-center/referrals", icon: <Gift className="w-5 h-5" /> },
+  { title: "Reyting", href: "/call-center/leaderboard", icon: <Trophy className="w-5 h-5" /> },
   { title: "Sessiyalar", href: "/call-center/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
@@ -88,6 +101,10 @@ const teacherNavItems: NavItem[] = [
   { title: "Baholar", href: "/teacher/grades", icon: <Star className="w-5 h-5" /> },
   { title: "Video darslar", href: "/teacher/video-lessons", icon: <Video className="w-5 h-5" /> },
   { title: "Chat", href: "/teacher/chat", icon: <MessageCircle className="w-5 h-5" /> },
+  { title: "Shaxsiy xabarlar", href: "/teacher/messages", icon: <Mail className="w-5 h-5" /> },
+  { title: "Kela olmayman", href: "/teacher/absences", icon: <CalendarX className="w-5 h-5" /> },
+  { title: "Reyting", href: "/teacher/leaderboard", icon: <Trophy className="w-5 h-5" /> },
+  { title: "So'z kartochkalari", href: "/teacher/flashcards", icon: <Layers3 className="w-5 h-5" /> },
   { title: "Uyga vazifa", href: "/teacher/homework", icon: <FileText className="w-5 h-5" /> },
   { title: "Kutubxona", href: "/teacher/library", icon: <Library className="w-5 h-5" /> },
   { title: "Bildirishnomalar", href: "/teacher/notifications", icon: <Bell className="w-5 h-5" /> },

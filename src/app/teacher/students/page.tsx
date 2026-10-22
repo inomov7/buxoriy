@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { Users, Search, Star, ClipboardCheck, BookOpen, Loader2 } from "lucide-react";
 
@@ -75,7 +76,13 @@ export default function TeacherStudentsPage() {
               {filtered.map((s) => (
                 <tr key={s.id} className="hover:bg-[hsl(var(--muted))]/30 transition-colors">
                   <td className="px-6 py-4 font-semibold text-[hsl(var(--foreground))]">
-                    {s.name}
+                    <Link
+                      href={`/teacher/students/${s.id}`}
+                      className="hover:text-[hsl(var(--primary))] hover:underline"
+                      title="O'sish profili: ball, hisobot, sertifikatlar"
+                    >
+                      {s.name}
+                    </Link>
                   </td>
                   <td className="px-6 py-4">
                     <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-[hsl(var(--muted))] font-semibold text-[hsl(var(--foreground))]">

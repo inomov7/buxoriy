@@ -205,6 +205,19 @@ model Student {
   subscriptions       Subscription[]
   payments            Payment[]
   homeworkSubmissions HomeworkSubmission[]
+  // O'sish moduli
+  referralCode        String?              @unique
+  xpEvents            XpEvent[]
+  goals               StudentGoal[]
+  cardReviews         FlashcardReview[]
+  practiceSessions    PracticeSession[]
+  lessonNotes         LessonNote[]
+  absenceNotices      AbsenceNotice[]
+  directThreads       DirectThread[]
+  promoRedemptions    PromoRedemption[]
+  referrals           Referral[]           @relation("Referrer")
+  certificates        Certificate[]
+  placementResults    PlacementResult[]
 
   @@index([userId])
 }
@@ -895,4 +908,255 @@ model LivePresentation {
   updatedById String?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
+}
+
+// ============================================
+// O'SISH MODULI: ball, maqsad, mashq, eslatmalar
+// ============================================
+
+// Ball (XP) — har bir manba (davomat, baho, test, mashq...) uchun bir marta yoziladi
+model XpEvent {
+  id        String   @id @default(cuid())
+  studentId String
+  // ATTENDANCE | GRADE | QUIZ | PRACTICE | REFERRAL | MANUAL
+  type      String
+  points    Int
+  refId     String
+  note      String?
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, type, refId])
+  @@index([studentId, createdAt])
+}
+
+// O'quvchining oylik maqsadi (YYYY-MM)
+model StudentGoal {
+  id         String   @id @default(cuid())
+  studentId  String
+  month      String
+  lessons    Int      @default(12)
+  attendance Int      @default(90)
+  xp         Int      @default(500)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, month])
+}
+
+// So'z kartochkalari (ustoz CRM'da tuzadi)
+model FlashcardDeck {
+  id          String      @id @default(cuid())
+  courseId    String
+  groupId     String?
+  title       String
+  description String?
+  createdById String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  cards       Flashcard[]
+
+  @@index([courseId])
+  @@index([groupId])
+}
+
+model Flashcard {
+  id       String            @id @default(cuid())
+  deckId   String
+  front    String
+  back     String
+  example  String?
+  position Int               @default(0)
+  deck     FlashcardDeck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  reviews  FlashcardReview[]
+
+  @@index([deckId])
+}
+
+// Takrorlash jadvali (Leitner: 1–5 qutilar)
+model FlashcardReview {
+  id             String    @id @default(cuid())
+  studentId      String
+  cardId         String
+  box            Int       @default(1)
+  dueAt          DateTime  @default(now())
+  correct        Int       @default(0)
+  wrong          Int       @default(0)
+  lastReviewedAt DateTime?
+
+  student Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  card    Flashcard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, cardId])
+  @@index([studentId, dueAt])
+}
+
+// Kunlik mashq natijasi
+model PracticeSession {
+  id        String   @id @default(cuid())
+  studentId String
+  day       String
+  total     Int
+  correct   Int
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, day])
+}
+
+// O'quvchining dars konspekti (shaxsiy)
+model LessonNote {
+  id         String    @id @default(cuid())
+  studentId  String
+  groupId    String?
+  lessonDate DateTime?
+  title      String
+  content    String
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, updatedAt])
+}
+
+// "Darsga kela olmayman" xabari
+model AbsenceNotice {
+  id        String   @id @default(cuid())
+  studentId String
+  groupId   String
+  date      DateTime
+  reason    String
+  // NEW | SEEN
+  status    String   @default("NEW")
+  seenById  String?
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, date])
+  @@index([studentId])
+}
+
+// O'quvchi ↔ ustoz shaxsiy yozishmasi
+model DirectThread {
+  id            String          @id @default(cuid())
+  studentId     String
+  teacherUserId String
+  lastMessageAt DateTime        @default(now())
+  createdAt     DateTime        @default(now())
+  messages      DirectMessage[]
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, teacherUserId])
+  @@index([teacherUserId, lastMessageAt])
+}
+
+model DirectMessage {
+  id        String       @id @default(cuid())
+  threadId  String
+  senderId  String
+  content   String
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+  thread    DirectThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+}
+
+// Promokodlar
+model PromoCode {
+  id              String            @id @default(cuid())
+  code            String            @unique
+  description     String?
+  discountPercent Int?
+  bonusDays       Int?
+  maxUses         Int?
+  usedCount       Int               @default(0)
+  validUntil      DateTime?
+  active          Boolean           @default(true)
+  createdById     String
+  createdAt       DateTime          @default(now())
+  redemptions     PromoRedemption[]
+}
+
+model PromoRedemption {
+  id        String    @id @default(cuid())
+  promoId   String
+  studentId String
+  // PENDING — keyingi to'lovda qo'llanadi, APPLIED — qo'llangan
+  status    String    @default("PENDING")
+  appliedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  promo   PromoCode @relation(fields: [promoId], references: [id], onDelete: Cascade)
+  student Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([promoId, studentId])
+}
+
+// "Do'stni taklif qilish"
+model Referral {
+  id         String    @id @default(cuid())
+  referrerId String
+  name       String
+  phone      String
+  leadId     String?
+  // PENDING | ENROLLED | REWARDED | REJECTED
+  status     String    @default("PENDING")
+  rewardDays Int?
+  rewardedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  referrer Student @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+
+  @@unique([referrerId, phone])
+  @@index([status])
+}
+
+// Kurs sertifikati (QR orqali tekshiriladi)
+model Certificate {
+  id         String   @id @default(cuid())
+  number     String   @unique
+  studentId  String
+  courseName String
+  level      String?
+  score      Int?
+  issuedAt   DateTime @default(now())
+  issuedById String
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// Daraja testi natijalari (kurs boshida/o'rtasida/oxirida)
+model PlacementResult {
+  id           String   @id @default(cuid())
+  studentId    String
+  courseName   String
+  // START | MID | END
+  kind         String
+  score        Int
+  maxScore     Int
+  level        String?
+  note         String?
+  takenAt      DateTime @default(now())
+  recordedById String
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, takenAt])
+}
+
+// Bir eslatma ikki marta yuborilmasligi uchun
+model ReminderLog {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  createdAt DateTime @default(now())
 }

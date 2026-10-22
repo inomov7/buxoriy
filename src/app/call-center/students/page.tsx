@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { 
   Users, 
@@ -87,7 +88,9 @@ export default function CallCenterStudentsPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="font-bold text-base text-[hsl(var(--foreground))]">
-                  {s.fullName}
+                  <Link href={`/call-center/students/${s.id}`} className="hover:text-[hsl(var(--primary))] hover:underline">
+                    {s.fullName}
+                  </Link>
                 </h3>
                 <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-[hsl(var(--muted))] text-[hsl(var(--foreground))] font-semibold">
                   {s.groupName}

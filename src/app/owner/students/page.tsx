@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { 
   Users, 
@@ -319,9 +320,13 @@ export default function StudentsPage() {
               {filteredStudents.map((s) => (
                 <tr key={s.id} className="hover:bg-[hsl(var(--muted))]/30 transition-colors">
                   <td className="px-6 py-4">
-                    <div className="font-semibold text-[hsl(var(--foreground))]">
+                    <Link
+                      href={`/owner/students/${s.id}`}
+                      className="font-semibold text-[hsl(var(--foreground))] hover:text-[hsl(var(--primary))] hover:underline"
+                      title="O'sish profili: ball, hisobot, sertifikatlar"
+                    >
                       {s.fullName}
-                    </div>
+                    </Link>
                     <div className="text-xs text-[hsl(var(--muted-foreground))] flex items-center gap-1 mt-0.5">
                       <Phone className="w-3 h-3" />
                       {s.phone}
