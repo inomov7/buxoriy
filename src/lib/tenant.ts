@@ -29,6 +29,7 @@ export const ROOT_MODELS = new Set<string>([
   "CenterSettings",
   "Branch",
   "Expense",
+  "PhoneCall",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;

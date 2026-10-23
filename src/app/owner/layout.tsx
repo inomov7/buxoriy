@@ -1,5 +1,7 @@
 import { requirePanelSession, panelBrand } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
+import { TelephonyBridge } from "@/components/telephony/telephony-bridge";
+import { Softphone } from "@/components/telephony/softphone";
 
 export default async function OwnerLayout({
   children,
@@ -26,6 +28,8 @@ export default async function OwnerLayout({
           {children}
         </div>
       </main>
+      <Softphone />
+      <TelephonyBridge basePath="/owner" />
     </div>
   );
 }

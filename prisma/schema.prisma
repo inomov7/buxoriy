@@ -44,6 +44,8 @@ model User {
   lastLoginAt      DateTime?
   // Ikki bosqichli kirish (SMS yoki Telegram kodi) — Super admin va Creator uchun
   twoFactorEnabled Boolean    @default(false)
+  // IP-telefoniya (OnlinePBX) ichki raqami — "qo‘ng‘iroq qilish"da avval shu raqam jiringlaydi
+  pbxExtension     String?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -68,6 +70,7 @@ model User {
   telegramLink       TelegramLink?
   parentLinks        ParentLink[]
   twoFactorCodes     TwoFactorCode[]
+  phoneCalls         PhoneCall[]
 
   // Bitta raqam turli markazlarda alohida hisob bo‘lishi mumkin
   @@unique([centerId, phone])
@@ -317,6 +320,7 @@ model Lead {
   student    Student?
   activities LeadActivity[]
   callbacks  Callback[]
+  phoneCalls PhoneCall[]
 
   @@index([phone])
   @@index([operatorId, status])
@@ -914,31 +918,40 @@ model PasswordReset {
 
 /// Markaz sozlamalari — har bir o‘quv markazi uchun bitta yozuv
 model CenterSettings {
-  id                      String   @id @default(cuid())
+  id                      String    @id @default(cuid())
   // Har bir markazning o‘z sozlamalari (eski yagona yozuv id = "default")
-  centerId                String?  @unique
-  centerName              String   @default("Alif Academy")
-  phone                   String   @default("")
-  email                   String   @default("")
-  address                 String   @default("")
-  telegram                String   @default("")
-  workingHours            String   @default("")
-  defaultSubscriptionDays Int      @default(30)
+  centerId                String?   @unique
+  centerName              String    @default("Alif Academy")
+  phone                   String    @default("")
+  email                   String    @default("")
+  address                 String    @default("")
+  telegram                String    @default("")
+  workingHours            String    @default("")
+  defaultSubscriptionDays Int       @default(30)
   // Bir login bilan bir vaqtda nechta faol sessiya bo'lishi mumkin (0 — cheklanmagan)
-  maxSessionsOwner        Int      @default(0)
-  maxSessionsTeacher      Int      @default(2)
-  maxSessionsOperator     Int      @default(2)
-  maxSessionsStudent      Int      @default(2)
+  maxSessionsOwner        Int       @default(0)
+  maxSessionsTeacher      Int       @default(2)
+  maxSessionsOperator     Int       @default(2)
+  maxSessionsStudent      Int       @default(2)
   // Chegara to'lganda: "REPLACE_OLDEST" — eng eskisi chiqariladi, "BLOCK_NEW" — yangi kirish rad etiladi
-  sessionLimitMode        String   @default("REPLACE_OLDEST")
+  sessionLimitMode        String    @default("REPLACE_OLDEST")
   // Shuncha kun faollik bo'lmasa sessiya tugaydi (0 — o'chirilgan)
-  sessionIdleDays         Int      @default(7)
+  sessionIdleDays         Int       @default(7)
   // Avtomatik eslatmalar kanallari
-  smsReminders            Boolean  @default(false)
-  telegramReminders       Boolean  @default(true)
-  debtReminders           Boolean  @default(true)
-  parentMonthlyReport     Boolean  @default(true)
-  updatedAt               DateTime @updatedAt
+  smsReminders            Boolean   @default(false)
+  telegramReminders       Boolean   @default(true)
+  debtReminders           Boolean   @default(true)
+  parentMonthlyReport     Boolean   @default(true)
+  // IP-telefoniya (OnlinePBX): domen (masalan, alif.onpbx.ru), API kaliti va webhook manzilidagi maxfiy token
+  pbxDomain               String?
+  pbxApiKey               String?
+  pbxSessionKey           String?
+  pbxWebhookToken         String?   @unique
+  pbxLastSyncAt           DateTime?
+  // Chiquvchi qo‘ng‘iroqlar uchun standart raqam (ATS trunk raqami) va brauzer softfoni uchun WSS manzil (bo‘sh — ATS beradi)
+  pbxDefaultTrunk         String?
+  pbxWssUrl               String?
+  updatedAt               DateTime  @updatedAt
 }
 
 // Jonli darsdagi taqdimot (PDF sahifalari, rasmlar yoki video) — kech qo'shilgan o'quvchi ham
@@ -1420,4 +1433,55 @@ model TwoFactorCode {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+// ============================================
+// IP-TELEFONIYA (OnlinePBX)
+// ============================================
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+  INTERNAL
+}
+
+enum CallStatus {
+  RINGING
+  ANSWERED
+  COMPLETED
+  MISSED
+}
+
+// Bitta qo‘ng‘iroq: webhook hodisalari va ATS tarixidan (uuid bo‘yicha) yig‘iladi
+model PhoneCall {
+  id              String        @id @default(cuid())
+  centerId        String?
+  uuid            String
+  direction       CallDirection
+  status          CallStatus    @default(RINGING)
+  // Mijoz raqami (+998...) va xodimning ichki raqami
+  clientPhone     String
+  extension       String?
+  userId          String?
+  leadId          String?
+  studentId       String?
+  startedAt       DateTime      @default(now())
+  answeredAt      DateTime?
+  endedAt         DateTime?
+  // Soniyalarda: umumiy va suhbat
+  duration        Int?
+  talkTime        Int?
+  hangupCause     String?
+  // Javob berilmagan kiruvchi qo‘ng‘iroq uchun "qayta aloqa" vazifasi yaratildimi
+  callbackCreated Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([centerId, uuid])
+  @@index([centerId, startedAt])
+  @@index([clientPhone])
+  @@index([userId, startedAt])
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet } from "lucide-react";
+import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet, PhoneCall, Copy, Unplug } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStableToast, api, errText, fmtDate, Panel, Pill, Progress, btnPrimary, btnGhost, inputCls } from "@/components/growth/common";
 
@@ -17,6 +17,7 @@ export function OwnerExtraSettings() {
       <SecurityCard />
       <RemindersCard />
       <ExportCard />
+      <TelephonyCard />
     </div>
   );
 }
@@ -348,5 +349,254 @@ function ExportCard() {
         Excel’ga eksport
       </a>
     </Panel>
+  );
+}
+
+interface TelephonyState {
+  connected: boolean;
+  domain: string | null;
+  apiKey: string | null;
+  webhookUrl: string | null;
+  lastSyncAt: string | null;
+  defaultTrunk: string | null;
+  wssUrl: string | null;
+  staff: { id: string; name: string; role: string; extension: string | null }[];
+  extensions?: { num: string; name: string }[];
+}
+
+/** IP-telefoniya (OnlinePBX): ulash, webhook manzili va xodimlarga ichki raqam biriktirish. */
+function TelephonyCard() {
+  const toast = useStableToast();
+  const [state, setState] = useState<TelephonyState | null>(null);
+  const [extensions, setExtensions] = useState<{ num: string; name: string }[]>([]);
+  const [trunks, setTrunks] = useState<{ number: string; phone: string; description: string; online: boolean }[]>([]);
+  const [wss, setWss] = useState("");
+  const [domain, setDomain] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await api<TelephonyState>("/api/v1/owner/telephony");
+      setState(s);
+      setDomain(s.domain ?? "");
+      setWss(s.wssUrl ?? "");
+      if (s.connected) {
+        api<{ extensions: { num: string; name: string }[]; trunks: typeof trunks }>("/api/v1/owner/telephony/extensions")
+          .then((r) => {
+            setExtensions(r.extensions);
+            setTrunks(r.trunks ?? []);
+          })
+          .catch(() => setExtensions([]));
+      }
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  }, [toast]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const s = await api<TelephonyState>("/api/v1/owner/telephony", { method: "PUT", json: { domain, apiKey } });
+      setState(s);
+      setExtensions(s.extensions ?? []);
+      setApiKey("");
+      toast.success(`OnlinePBX ulandi — ${s.extensions?.length ?? 0} ta ichki raqam topildi`);
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const patch = async (body: { defaultTrunk?: string; wssUrl?: string }, done: string) => {
+    try {
+      setState(await api<TelephonyState>("/api/v1/owner/telephony", { method: "PATCH", json: body }));
+      toast.success(done);
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  };
+
+  const disconnect = async () => {
+    if (!confirm("IP-telefoniya uzilsinmi? Qo‘ng‘iroqlar jurnali saqlanib qoladi.")) return;
+    setBusy(true);
+    try {
+      setState(await api<TelephonyState>("/api/v1/owner/telephony", { method: "DELETE" }));
+      setExtensions([]);
+      toast.success("IP-telefoniya uzildi");
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const assign = async (userId: string, extension: string) => {
+    try {
+      await api("/api/v1/owner/telephony/extensions", { method: "PUT", json: { userId, extension: extension || null } });
+      setState((s) => (s ? { ...s, staff: s.staff.map((u) => (u.id === userId ? { ...u, extension: extension || null } : u)) } : s));
+      toast.success(extension ? `Ichki raqam ${extension} biriktirildi` : "Ichki raqam olib tashlandi");
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  };
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Nusxa olindi");
+    } catch {
+      toast.error("Nusxa olib bo‘lmadi — qo‘lda belgilang");
+    }
+  };
+
+  return (
+    <div id="telephony" className="xl:col-span-2 scroll-mt-6">
+      <Panel
+        title="IP-telefoniya (OnlinePBX)"
+        icon={<PhoneCall className="w-4 h-4 text-emerald-500" />}
+        action={state?.connected ? <Pill tone="green">Ulangan</Pill> : state ? <Pill>Ulanmagan</Pill> : null}
+      >
+        {!state ? (
+          <Loader2 className="w-5 h-5 animate-spin" />
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                OnlinePBX kabinetida: <b>Integratsiya → API</b> bo‘limidan API kalitini oling. Ulangach, CRM’dagi telefon raqamlari
+                bosilganda avval xodim telefoni jiringlaydi, kiruvchi qo‘ng‘iroqda mijoz kartasi ochiladi, suhbatlar yozuvi jurnalda saqlanadi.
+              </p>
+              <div>
+                <label className="text-xs font-medium">ATS domeni</label>
+                <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="markaz.onpbx.ru" className={inputCls} />
+              </div>
+              <div>
+                <label className="text-xs font-medium">API kaliti</label>
+                <input
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={state.apiKey ? `Saqlangan: ${state.apiKey}` : "API kaliti"}
+                  className={inputCls}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={connect} disabled={busy || !domain.trim() || (!apiKey.trim() && !state.connected)} className={btnPrimary}>
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <PhoneCall className="w-4 h-4" />}
+                  {state.connected ? "Tekshirish va saqlash" : "Ulash"}
+                </button>
+                {state.connected && (
+                  <button onClick={disconnect} disabled={busy} className={btnGhost}>
+                    <Unplug className="w-4 h-4" /> Uzish
+                  </button>
+                )}
+              </div>
+              {state.webhookUrl && (
+                <div className="rounded-xl bg-[hsl(var(--muted))] p-3 text-xs space-y-1.5">
+                  <p className="font-medium">
+                    Webhook manzili — OnlinePBX’da <b>Integratsiya → Webhook</b> bo‘limiga qo‘shing (barcha qo‘ng‘iroq hodisalari):
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 break-all">{state.webhookUrl}</code>
+                    <button onClick={() => copy(state.webhookUrl!)} className="p-1.5 rounded-lg hover:bg-[hsl(var(--card))]" aria-label="Nusxa olish">
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-[hsl(var(--muted-foreground))]">
+                    Webhook kelmay qolsa ham qo‘ng‘iroqlar ATS tarixidan har 10 daqiqada sinxronlanadi
+                    {state.lastSyncAt ? ` (oxirgisi: ${fmtDate(state.lastSyncAt, true)})` : ""}.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div>
+              {state.connected && (
+                <div className="mb-5 space-y-3">
+                  <div>
+                    <label className="text-xs font-medium">Chiquvchi qo‘ng‘iroqlar uchun standart raqam</label>
+                    <select
+                      value={state.defaultTrunk ?? ""}
+                      onChange={(e) => patch({ defaultTrunk: e.target.value }, "Standart raqam saqlandi")}
+                      className={inputCls}
+                    >
+                      <option value="">ATS qoidasi bo‘yicha</option>
+                      {trunks.map((t) => (
+                        <option key={t.number} value={t.number}>
+                          {t.phone || t.number}
+                          {t.description && t.description !== t.phone ? ` · ${t.description}` : ""}
+                          {t.online ? "" : " (ulanmagan)"}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
+                      Operator softfonda boshqa raqamni tanlashi mumkin. Raqamlar OnlinePBX kabinetida ulanadi.
+                    </p>
+                  </div>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-[hsl(var(--muted-foreground))]">Brauzer softfoni (kengaytirilgan)</summary>
+                    <div className="mt-2 space-y-2">
+                      <p className="text-[hsl(var(--muted-foreground))]">
+                        Odatda bo‘sh qoldiriladi — WebRTC manzilini ATS o‘zi beradi. OnlinePBX qo‘llab-quvvatlash xizmati boshqa manzil bersa, shu yerga kiriting.
+                      </p>
+                      <div className="flex gap-2">
+                        <input value={wss} onChange={(e) => setWss(e.target.value)} placeholder="wss://host:port" className={inputCls} />
+                        <button onClick={() => patch({ wssUrl: wss }, "WSS manzil saqlandi")} className={btnGhost}>
+                          Saqlash
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              )}
+              <p className="text-sm font-semibold mb-2">Xodimlarning ichki raqamlari</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-3">
+                Ichki raqam biriktirilgan xodim CRM’dan qo‘ng‘iroq qila oladi va o‘ziga kelgan qo‘ng‘iroqlarni ko‘radi.
+              </p>
+              <div className="space-y-2">
+                {state.staff.map((u) => (
+                  <div key={u.id} className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{u.name}</p>
+                      <p className="text-xs text-[hsl(var(--muted-foreground))]">{u.role === "OWNER" ? "Super admin" : "Operator"}</p>
+                    </div>
+                    {extensions.length ? (
+                      <select
+                        value={u.extension ?? ""}
+                        onChange={(e) => assign(u.id, e.target.value)}
+                        disabled={!state.connected}
+                        className={cn(inputCls, "w-40")}
+                      >
+                        <option value="">— yo‘q —</option>
+                        {extensions.map((x) => (
+                          <option key={x.num} value={x.num}>
+                            {x.num}
+                            {x.name ? ` · ${x.name}` : ""}
+                          </option>
+                        ))}
+                        {u.extension && !extensions.some((x) => x.num === u.extension) && <option value={u.extension}>{u.extension}</option>}
+                      </select>
+                    ) : (
+                      <input
+                        defaultValue={u.extension ?? ""}
+                        placeholder="masalan, 101"
+                        disabled={!state.connected}
+                        onBlur={(e) => e.target.value !== (u.extension ?? "") && assign(u.id, e.target.value.trim())}
+                        className={cn(inputCls, "w-32")}
+                      />
+                    )}
+                  </div>
+                ))}
+                {!state.staff.length && <p className="text-sm text-[hsl(var(--muted-foreground))]">Xodimlar yo‘q</p>}
+              </div>
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }

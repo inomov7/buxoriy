@@ -452,6 +452,24 @@ export default function CallCenterLeadsPage() {
     return () => clearInterval(interval);
   }, [fetchLeads]);
 
+  // Kiruvchi qo‘ng‘iroq oynasidan "Lead kartasi": ?lead=<id> yoki "crm:open-lead" hodisasi
+  const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
+  const openedLeadRef = useRef<string | null>(null);
+  useEffect(() => {
+    setPendingLeadId(new URLSearchParams(window.location.search).get("lead"));
+    const onOpen = (e: Event) => setPendingLeadId((e as CustomEvent<string>).detail);
+    window.addEventListener("crm:open-lead", onOpen);
+    return () => window.removeEventListener("crm:open-lead", onOpen);
+  }, []);
+  useEffect(() => {
+    if (!pendingLeadId || openedLeadRef.current === pendingLeadId) return;
+    const lead = leads.find((l) => l.id === pendingLeadId);
+    if (lead) {
+      openedLeadRef.current = pendingLeadId;
+      setSelectedDetailLead(lead);
+    }
+  }, [pendingLeadId, leads]);
+
   // Operator o'ziga leadni biriktirish (Claim)
   const handleClaimLead = async (leadId: string) => {
     try {
