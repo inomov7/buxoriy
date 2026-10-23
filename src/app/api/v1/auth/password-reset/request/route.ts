@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { systemPrisma } from "@/lib/db";
 import { isSmsConfigured, sendSms } from "@/lib/sms";
 import { checkLimit, clientIp, hit } from "@/lib/rate-limit";
 import { newResetCode, normalizePhone } from "@/lib/password-reset";
@@ -37,19 +37,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findFirst({
+    // Bitta raqam bir nechta o‘quv markazida hisob bo‘lishi mumkin — kod barchasi uchun amal qiladi
+    const users = await systemPrisma.user.findMany({
       where: { phone, isActive: true },
       select: { id: true },
     });
 
     // Raqam tizimda bor-yo'qligini oshkor qilmaymiz — javob har doim bir xil
-    if (user) {
-      await prisma.passwordReset.updateMany({
-        where: { userId: user.id, usedAt: null },
+    if (users.length > 0) {
+      const ids = users.map((u) => u.id);
+      await systemPrisma.passwordReset.updateMany({
+        where: { userId: { in: ids }, usedAt: null },
         data: { usedAt: new Date() },
       });
       const { code, hash, expiresAt } = newResetCode();
-      await prisma.passwordReset.create({ data: { userId: user.id, codeHash: hash, expiresAt } });
+      await systemPrisma.passwordReset.createMany({
+        data: ids.map((userId) => ({ userId, codeHash: hash, expiresAt })),
+      });
 
       const text = `Alif Academy: parolni tiklash kodi ${code}. Kod 10 daqiqa amal qiladi. Uni hech kimga bermang.`;
       if (dryRun && !isSmsConfigured()) {

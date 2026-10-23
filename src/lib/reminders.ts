@@ -1,11 +1,22 @@
 import { prisma } from "@/lib/db";
 import { notifyUsers } from "@/lib/notify";
 import { scheduledOccurrences } from "@/lib/schedule";
+import { dailyBackup } from "@/lib/backup";
+import { ensureMonthlyInvoices } from "@/lib/center-billing";
+import { getCenterSettings } from "@/lib/center";
+import { sendSms } from "@/lib/sms";
+import { sendTelegramDocument, telegramChats, telegramToUsers } from "@/lib/telegram";
+import { parentUsersOf } from "@/lib/parents";
+import { monthKey, monthlyReport, reportSummaryText } from "@/lib/growth";
+import { monthlyReportPdf } from "@/lib/pdf";
 
 /**
- * Avtomatik eslatmalar (har daqiqada ishga tushadi, har biri faqat bir marta yuboriladi):
- *  - dars boshlanishiga 15 daqiqa qolganda — guruh o'quvchilariga push
- *  - abonement tugashiga 3 kun / 1 kun qolganda va tugagan kuni — o'quvchiga push
+ * Avtomatik eslatmalar (har daqiqada ishga tushadi, har biri faqat bir marta yuboriladi).
+ * Kanallar har bir markaz sozlamalariga ko‘ra: push (doim), Telegram (ulanganlarga), SMS (yoqilgan bo‘lsa).
+ *  - dars boshlanishiga 15 daqiqa qolganda — o‘quvchilarga push + Telegram
+ *  - abonement tugashiga 3 / 1 kun qolganda, tugagan kuni va ertasi — o‘quvchi va ota-onaga
+ *  - har oyning 1-sanasida — ota-onaga o‘tgan oy hisoboti (Telegram'ga PDF, SMS'da qisqacha)
+ * Cron so‘rovi markaz tokenisiz ishlaydi: barcha markazlar bo‘ylab, har biri o‘z sozlamasi bilan.
  */
 
 const LEAD_MINUTES = 15;
@@ -20,10 +31,26 @@ async function once(key: string) {
   }
 }
 
+/** Markaz sozlamalari (bir ishga tushirish davomida keshlanadi). */
+function settingsCache() {
+  const cache = new Map<string, Awaited<ReturnType<typeof getCenterSettings>>>();
+  return async (centerId: string | null | undefined) => {
+    const key = centerId ?? "default";
+    if (!cache.has(key)) cache.set(key, await getCenterSettings(key));
+    return cache.get(key)!;
+  };
+}
+
 export async function lessonReminders(now = new Date()) {
+  const settings = settingsCache();
   const groups = await prisma.group.findMany({
     where: { students: { some: { isActive: true } } },
-    select: { id: true, name: true, schedules: { select: { dayOfWeek: true, startTime: true } }, course: { select: { name: true } } },
+    select: {
+      id: true,
+      name: true,
+      schedules: { select: { dayOfWeek: true, startTime: true } },
+      course: { select: { name: true, centerId: true } },
+    },
   });
   let sent = 0;
   for (const g of groups) {
@@ -50,6 +77,9 @@ export async function lessonReminders(now = new Date()) {
         },
         { persist: false }
       );
+      if ((await settings(g.course.centerId)).telegramReminders) {
+        await telegramToUsers(userIds, `⏰ ${g.course.name} darsi ${LEAD_MINUTES} daqiqadan keyin (${time}). Ilovadan jonli efirga qo'shiling.`);
+      }
     }
   }
   return sent;
@@ -58,20 +88,30 @@ export async function lessonReminders(now = new Date()) {
 export async function subscriptionReminders(now = new Date()) {
   // Kuniga bir marta, ertalab 9:00 dan keyin
   if (now.getHours() < 9) return 0;
+  const settings = settingsCache();
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const in4 = new Date(today);
   in4.setDate(today.getDate() + 4);
   const subs = await prisma.subscription.findMany({
     where: { status: "ACTIVE", endDate: { gte: new Date(today.getTime() - 86_400_000), lt: in4 } },
-    select: { id: true, endDate: true, student: { select: { userId: true } }, course: { select: { name: true } } },
+    select: {
+      id: true,
+      endDate: true,
+      studentId: true,
+      student: { select: { userId: true, parentPhone: true, user: { select: { firstName: true, phone: true, centerId: true } } } },
+      course: { select: { name: true } },
+    },
   });
+  const parents = await parentUsersOf(subs.map((s) => s.studentId));
   let sent = 0;
   for (const s of subs) {
     const end = new Date(s.endDate);
     end.setHours(0, 0, 0, 0);
     const daysLeft = Math.round((end.getTime() - today.getTime()) / 86_400_000);
     if (![3, 1, 0, -1].includes(daysLeft)) continue;
+    const cfg = await settings(s.student.user.centerId);
+    if (!cfg.debtReminders) continue;
     if (!(await once(`sub:${s.id}:${end.toISOString().slice(0, 10)}:${daysLeft}`))) continue;
     const body =
       daysLeft > 0
@@ -79,20 +119,76 @@ export async function subscriptionReminders(now = new Date()) {
         : daysLeft === 0
           ? `${s.course.name} abonementi bugun tugaydi. Ilovadan yoki markaz kassasida uzaytiring.`
           : `${s.course.name} abonementi tugadi. Darslarni davom ettirish uchun uzaytiring.`;
-    sent += await notifyUsers([s.student.userId], {
+    const parentIds = parents.get(s.studentId) ?? [];
+    sent += await notifyUsers([s.student.userId, ...parentIds], {
       type: "SUBSCRIPTION",
       title: daysLeft >= 0 ? "Abonement tugayapti" : "Abonement tugadi",
       body,
       data: { screen: "payment" },
     });
+    if (cfg.telegramReminders) {
+      await telegramToUsers([s.student.userId, ...parentIds], `💳 ${cfg.centerName}: ${s.student.user.firstName} — ${body}`);
+    }
+    // SMS pullik — faqat 1 kun qolganda va tugagan kuni ertasiga
+    if (cfg.smsReminders && (daysLeft === 1 || daysLeft === -1)) {
+      const text = `${cfg.centerName}: ${s.student.user.firstName}ning ${body}`;
+      await sendSms(s.student.user.phone, text, { purpose: "debt_reminder", centerId: s.student.user.centerId });
+      if (s.student.parentPhone) await sendSms(s.student.parentPhone, text, { purpose: "debt_reminder", centerId: s.student.user.centerId });
+    }
+  }
+  return sent;
+}
+
+/** Har oyning 1-sanasida (10:00 dan keyin) ota-onaga o‘tgan oy hisoboti. */
+export async function parentMonthlyReports(now = new Date()) {
+  if (now.getDate() !== 1 || now.getHours() < 10) return 0;
+  const settings = settingsCache();
+  const prev = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 15));
+  const students = await prisma.student.findMany({
+    where: {
+      user: { isActive: true },
+      groupStudents: { some: { isActive: true } },
+      OR: [{ parentPhone: { not: null } }, { parentLinks: { some: {} } }],
+    },
+    select: { id: true, parentPhone: true, user: { select: { centerId: true } } },
+  });
+  const parents = await parentUsersOf(students.map((s) => s.id));
+  let sent = 0;
+  for (const s of students) {
+    const cfg = await settings(s.user.centerId);
+    if (!cfg.parentMonthlyReport) continue;
+    if (!(await once(`parent-report:${s.id}:${prev}`))) continue;
+    const report = await monthlyReport(s.id, prev);
+    if (!report || report.attendance.total === 0) continue;
+    const summary = reportSummaryText(report, cfg.centerName);
+    const parentIds = parents.get(s.id) ?? [];
+    sent += await notifyUsers(parentIds, {
+      type: "ATTENDANCE",
+      title: `${report.student.name}: ${prev} oy hisoboti`,
+      body: summary,
+      data: { screen: "parent-report", studentId: s.id, month: prev },
+    });
+    if (cfg.telegramReminders && parentIds.length) {
+      const chats = await telegramChats(parentIds);
+      if (chats.size) {
+        const pdf = await monthlyReportPdf(report, cfg.centerName);
+        for (const chatId of chats.values()) await sendTelegramDocument(chatId, `hisobot-${prev}.pdf`, pdf, summary.slice(0, 1000));
+      }
+    }
+    if (cfg.smsReminders && s.parentPhone) {
+      await sendSms(s.parentPhone, summary, { purpose: "parent_report", centerId: s.user.centerId });
+    }
   }
   return sent;
 }
 
 export async function runReminders() {
   const now = new Date();
-  const [lessons, subs] = await Promise.all([lessonReminders(now), subscriptionReminders(now)]);
+  const [lessons, subs, reports] = await Promise.all([lessonReminders(now), subscriptionReminders(now), parentMonthlyReports(now)]);
+  // Har kuni tunda — bazaning zaxira nusxasi; oy boshida — markazlarga ijara fakturalari
+  await dailyBackup(now);
+  if (await once(`invoices:${now.toISOString().slice(0, 10)}`)) await ensureMonthlyInvoices(now);
   // Eski yozuvlarni tozalash (30 kundan eski)
   await prisma.reminderLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
-  return { lessons, subs };
+  return { lessons, subs, reports };
 }

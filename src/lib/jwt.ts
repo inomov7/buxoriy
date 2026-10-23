@@ -28,6 +28,8 @@ export interface JWTPayload {
   sv?: number;
   /** UserSession.id — admin sessiyani tugatsa token ishlamay qoladi */
   sid?: string;
+  /** O‘quv markazi (CREATOR uchun null) — barcha so‘rovlar shu markaz bilan cheklanadi */
+  centerId?: string | null;
 }
 
 export async function createToken(payload: JWTPayload): Promise<string> {

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getCenterSettings } from "@/lib/center";
+import { currentCenterId, DEFAULT_CENTER_ID } from "@/lib/tenant";
 import { clientIp } from "@/lib/rate-limit";
 import type { JWTPayload } from "@/lib/jwt";
 
@@ -36,11 +37,14 @@ type Policy = {
   sessionIdleDays: number;
 };
 
-let policyCache: { value: Policy; at: number } | null = null;
+// Har bir markazning o‘z siyosati
+const policyCache = new Map<string, { value: Policy; at: number }>();
 
-export async function getSessionPolicy(): Promise<Policy> {
-  if (policyCache && Date.now() - policyCache.at < 30_000) return policyCache.value;
-  const s = await getCenterSettings();
+export async function getSessionPolicy(centerId?: string | null): Promise<Policy> {
+  const key = (centerId === undefined ? await currentCenterId() : centerId) ?? DEFAULT_CENTER_ID;
+  const cached = policyCache.get(key);
+  if (cached && Date.now() - cached.at < 30_000) return cached.value;
+  const s = await getCenterSettings(key);
   const value: Policy = {
     maxSessionsOwner: s.maxSessionsOwner,
     maxSessionsTeacher: s.maxSessionsTeacher,
@@ -49,12 +53,12 @@ export async function getSessionPolicy(): Promise<Policy> {
     sessionLimitMode: s.sessionLimitMode,
     sessionIdleDays: s.sessionIdleDays,
   };
-  policyCache = { value, at: Date.now() };
+  policyCache.set(key, { value, at: Date.now() });
   return value;
 }
 
 export function invalidateSessionPolicy() {
-  policyCache = null;
+  policyCache.clear();
 }
 
 export function roleLimit(policy: Policy, role: string): number {
@@ -75,8 +79,8 @@ function idleCutoff(policy: Policy): Date | null {
 }
 
 /** Faol sessiyalar sharti: bekor qilinmagan, muddati o'tmagan va uzoq vaqt jim turmagan. */
-export async function activeSessionWhere() {
-  const cutoff = idleCutoff(await getSessionPolicy());
+export async function activeSessionWhere(centerId?: string | null) {
+  const cutoff = idleCutoff(await getSessionPolicy(centerId));
   return {
     revokedAt: null,
     expiresAt: { gt: new Date() },
@@ -127,16 +131,17 @@ export function describeDevice(userAgent: string | null, channel: SessionChannel
  * eng eski sessiya(lar) tugatiladi yoki SessionLimitError tashlanadi.
  */
 export async function openSession(
-  user: { id: string; role: string; maxSessions: number | null },
+  user: { id: string; role: string; maxSessions: number | null; centerId: string | null },
   req: Request,
   channel: SessionChannel
 ): Promise<string> {
-  const policy = await getSessionPolicy();
+  // Login paytida token hali yo‘q — siyosat foydalanuvchining o‘z markazidan olinadi
+  const policy = await getSessionPolicy(user.centerId);
   const limit = user.maxSessions ?? roleLimit(policy, user.role);
 
   if (limit > 0) {
     const active = await prisma.userSession.findMany({
-      where: { userId: user.id, ...(await activeSessionWhere()) },
+      where: { userId: user.id, ...(await activeSessionWhere(user.centerId)) },
       orderBy: { lastSeenAt: "asc" },
       select: { id: true },
     });

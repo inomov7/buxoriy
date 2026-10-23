@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
+import { studentCapacityError } from "@/lib/creator";
 
 export async function GET() {
   try {
@@ -116,6 +117,8 @@ export async function POST(req: NextRequest) {
     const isNewUser = !user;
 
     if (!user) {
+      const capacity = await studentCapacityError();
+      if (capacity) return NextResponse.json({ error: capacity }, { status: 403 });
       const hashedPassword = await hashPassword(finalPassword);
       user = await prisma.user.create({
         data: {

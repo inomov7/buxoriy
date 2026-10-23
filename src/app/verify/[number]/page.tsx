@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { systemPrisma } from "@/lib/db";
 import { getCenterSettings } from "@/lib/center";
 
 export const dynamic = "force-dynamic";
@@ -6,11 +6,12 @@ export const dynamic = "force-dynamic";
 /** Sertifikatni ommaviy tekshirish (QR koddan ochiladi). Shaxsiy ma'lumot: faqat ism va kurs. */
 export default async function VerifyPage({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
-  const cert = await prisma.certificate.findUnique({
+  // Ommaviy sahifa: QR'ni kim ochganidan qat'i nazar, sertifikat o‘z markazi bilan ko‘rsatiladi
+  const cert = await systemPrisma.certificate.findUnique({
     where: { number: decodeURIComponent(number) },
-    include: { student: { select: { user: { select: { firstName: true, lastName: true } } } } },
+    include: { student: { select: { user: { select: { firstName: true, lastName: true, centerId: true } } } } },
   });
-  const { centerName } = await getCenterSettings();
+  const { centerName } = await getCenterSettings(cert?.student.user.centerId ?? null);
   return (
     <main className="min-h-screen flex items-center justify-center p-6 bg-[#f4f4f7]">
       <div className="w-full max-w-md rounded-3xl bg-white shadow-xl p-8 text-center space-y-4">

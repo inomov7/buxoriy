@@ -67,6 +67,14 @@ export default function GroupsPage() {
   const [newTime, setNewTime] = useState("09:00 - 10:30");
   const [newRoom, setNewRoom] = useState("Xona 201");
   const [newCapacity, setNewCapacity] = useState("15");
+  const [newBranch, setNewBranch] = useState("");
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    fetch("/api/v1/owner/branches")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setBranches(Array.isArray(d) ? d.filter((b: { isActive: boolean }) => b.isActive) : []))
+      .catch(() => {});
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const toast = useToast();
   const [studentToRemove, setStudentToRemove] = useState<{ id: string; name: string } | null>(null);
@@ -171,6 +179,7 @@ export default function GroupsPage() {
           name: newGroupName,
           room: newRoom,
           maxStudents: Number(newCapacity) || 16,
+          branchId: newBranch || undefined,
         }),
       });
 
@@ -685,6 +694,24 @@ export default function GroupsPage() {
                   />
                 </div>
               </div>
+
+              {branches.length > 0 && (
+                <div>
+                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Filial</label>
+                  <select
+                    value={newBranch}
+                    onChange={(e) => setNewBranch(e.target.value)}
+                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                  >
+                    <option value="">Asosiy manzil</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button

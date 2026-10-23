@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSession, JWTPayload } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { isCenterActive } from "@/lib/tenant";
 
-export type StaffRole = "OWNER" | "TEACHER" | "CALL_CENTER";
+export type StaffRole = "CREATOR" | "OWNER" | "TEACHER" | "CALL_CENTER";
+
+export { isCenterActive, invalidateCenterStatus } from "@/lib/tenant";
 
 type AuthResult =
   | { session: JWTPayload; error: null }
@@ -24,12 +27,18 @@ export async function authorize(roles: StaffRole[]): Promise<AuthResult> {
   // JWT holatsiz — bloklangan xodim eski tokeni bilan kira olmasligi uchun bazadan tekshiramiz
   const active = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { isActive: true, role: true },
+    select: { isActive: true, role: true, centerId: true },
   });
   if (!active?.isActive || active.role !== session.role) {
     return {
       session: null,
       error: NextResponse.json({ error: "Hisob faol emas" }, { status: 401 }),
+    };
+  }
+  if (!(await isCenterActive(active.centerId))) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "O‘quv markazi faoliyati to‘xtatilgan" }, { status: 403 }),
     };
   }
   if (!roles.includes(session.role as StaffRole)) {

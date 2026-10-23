@@ -3,17 +3,34 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+const CENTER_ID = "default";
+
 async function main() {
   console.log("🌱 Seeding database...");
 
   // Hash password
   const hashedPassword = await bcrypt.hash("123456", 12);
 
+  // Ko‘p markazli platforma: asosiy markaz va platforma egasi (Creator)
+  await prisma.center.upsert({
+    where: { id: CENTER_ID },
+    update: {},
+    create: { id: CENTER_ID, name: "Alif Academy", code: "ALIF", plan: "PREMIUM", maxStudents: 100000, monthlyPrice: 0 },
+  });
+  const existingCreator = await prisma.user.findFirst({ where: { role: "CREATOR", phone: "+998900000000" } });
+  if (!existingCreator) {
+    await prisma.user.create({
+      data: { phone: "+998900000000", password: hashedPassword, firstName: "Platforma", lastName: "Egasi", role: "CREATOR" },
+    });
+  }
+  console.log("✅ Markaz va Creator yaratildi");
+
   // Create Owner
   const owner = await prisma.user.upsert({
-    where: { phone: "+998901234567" },
+    where: { centerId_phone: { centerId: CENTER_ID, phone: "+998901234567" } },
     update: {},
     create: {
+      centerId: CENTER_ID,
       phone: "+998901234567",
       password: hashedPassword,
       firstName: "Abdulloh",
@@ -26,9 +43,10 @@ async function main() {
 
   // Create Call Center Operators
   const operator1 = await prisma.user.upsert({
-    where: { phone: "+998911234567" },
+    where: { centerId_phone: { centerId: CENTER_ID, phone: "+998911234567" } },
     update: {},
     create: {
+      centerId: CENTER_ID,
       phone: "+998911234567",
       password: hashedPassword,
       firstName: "Ali",
@@ -46,9 +64,10 @@ async function main() {
   console.log("✅ Operator yaratildi:", operator1.firstName, operator1.lastName);
 
   const operator2 = await prisma.user.upsert({
-    where: { phone: "+998921234567" },
+    where: { centerId_phone: { centerId: CENTER_ID, phone: "+998921234567" } },
     update: {},
     create: {
+      centerId: CENTER_ID,
       phone: "+998921234567",
       password: hashedPassword,
       firstName: "Malika",
@@ -67,27 +86,27 @@ async function main() {
 
   // Create Subjects
   const englishSubject = await prisma.subject.upsert({
-    where: { name: "Ingliz tili" },
+    where: { centerId_name: { centerId: CENTER_ID, name: "Ingliz tili" } },
     update: {},
-    create: { name: "Ingliz tili" },
+    create: { centerId: CENTER_ID, name: "Ingliz tili" },
   });
 
   const mathSubject = await prisma.subject.upsert({
-    where: { name: "Matematika" },
+    where: { centerId_name: { centerId: CENTER_ID, name: "Matematika" } },
     update: {},
-    create: { name: "Matematika" },
+    create: { centerId: CENTER_ID, name: "Matematika" },
   });
 
   const itSubject = await prisma.subject.upsert({
-    where: { name: "IT/Dasturlash" },
+    where: { centerId_name: { centerId: CENTER_ID, name: "IT/Dasturlash" } },
     update: {},
-    create: { name: "IT/Dasturlash" },
+    create: { centerId: CENTER_ID, name: "IT/Dasturlash" },
   });
 
   const arabSubject = await prisma.subject.upsert({
-    where: { name: "Arab tili" },
+    where: { centerId_name: { centerId: CENTER_ID, name: "Arab tili" } },
     update: {},
-    create: { name: "Arab tili" },
+    create: { centerId: CENTER_ID, name: "Arab tili" },
   });
   console.log("✅ Fanlar yaratildi");
 
@@ -96,6 +115,7 @@ async function main() {
     where: { id: "course-english-a1" },
     update: {},
     create: {
+      centerId: CENTER_ID,
       id: "course-english-a1",
       name: "Ingliz tili - A1",
       description: "Boshlang'ich daraja ingliz tili kursi",
@@ -110,6 +130,7 @@ async function main() {
     where: { id: "course-english-b1" },
     update: {},
     create: {
+      centerId: CENTER_ID,
       id: "course-english-b1",
       name: "Ingliz tili - B1",
       description: "O'rta daraja ingliz tili kursi",
@@ -124,6 +145,7 @@ async function main() {
     where: { id: "course-math" },
     update: {},
     create: {
+      centerId: CENTER_ID,
       id: "course-math",
       name: "Matematika - Abituriyent",
       description: "Abituriyentlar uchun matematika kursi",
@@ -138,6 +160,7 @@ async function main() {
     where: { id: "course-it" },
     update: {},
     create: {
+      centerId: CENTER_ID,
       id: "course-it",
       name: "Web Dasturlash",
       description: "Full-stack web dasturlash kursi",
@@ -152,6 +175,7 @@ async function main() {
     where: { id: "course-arab" },
     update: {},
     create: {
+      centerId: CENTER_ID,
       id: "course-arab",
       name: "Arab tili - Boshlang'ich",
       description: "Boshlang'ich daraja arab tili kursi",
@@ -165,9 +189,10 @@ async function main() {
 
   // Create Teachers
   const teacher1 = await prisma.user.upsert({
-    where: { phone: "+998931234567" },
+    where: { centerId_phone: { centerId: CENTER_ID, phone: "+998931234567" } },
     update: {},
     create: {
+      centerId: CENTER_ID,
       phone: "+998931234567",
       password: hashedPassword,
       firstName: "Sherzod",
@@ -194,9 +219,10 @@ async function main() {
   });
 
   const teacher2 = await prisma.user.upsert({
-    where: { phone: "+998941234567" },
+    where: { centerId_phone: { centerId: CENTER_ID, phone: "+998941234567" } },
     update: {},
     create: {
+      centerId: CENTER_ID,
       phone: "+998941234567",
       password: hashedPassword,
       firstName: "Nodira",
@@ -300,9 +326,10 @@ async function main() {
 
   for (const sn of studentNames) {
     const studentUser = await prisma.user.upsert({
-      where: { phone: sn.phone },
+      where: { centerId_phone: { centerId: CENTER_ID, phone: sn.phone } },
       update: {},
       create: {
+        centerId: CENTER_ID,
         phone: sn.phone,
         password: hashedPassword,
         firstName: sn.first,
@@ -356,6 +383,7 @@ async function main() {
         where: { id: `lead-${ld.phone}` },
         update: {},
         create: {
+          centerId: CENTER_ID,
           id: `lead-${ld.phone}`,
           name: ld.name,
           phone: ld.phone,
@@ -376,7 +404,8 @@ async function main() {
   console.log("┌────────────────────────┬─────────────────┬──────────┐");
   console.log("│ Role                   │ Telefon         │ Parol    │");
   console.log("├────────────────────────┼─────────────────┼──────────┤");
-  console.log("│ OWNER (Direktor)       │ +998901234567   │ 123456   │");
+  console.log("│ CREATOR (Platforma)    │ +998900000000   │ 123456   │");
+  console.log("│ OWNER (Super admin)    │ +998901234567   │ 123456   │");
   console.log("│ CALL_CENTER (Operator) │ +998911234567   │ 123456   │");
   console.log("│ CALL_CENTER (Operator) │ +998921234567   │ 123456   │");
   console.log("│ TEACHER (O'qituvchi)   │ +998931234567   │ 123456   │");

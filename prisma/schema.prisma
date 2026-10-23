@@ -15,29 +15,37 @@ datasource db {
 // ============================================
 
 enum SystemRole {
+  // Platforma egasi: markazlarni yaratadi va boshqaradi (hech qaysi markazga tegishli emas)
+  CREATOR
   OWNER
+  // Ota-ona: farzandining davomati, baholari va to‘lovlarini ilovada ko‘radi
+  PARENT
   CALL_CENTER
   TEACHER
   STUDENT
 }
 
 model User {
-  id             String     @id @default(cuid())
-  phone          String     @unique
-  password       String
-  firstName      String
-  lastName       String
-  avatar         String?
-  role           SystemRole
-  customRoleId   String?
-  isActive       Boolean    @default(true)
+  id               String     @id @default(cuid())
+  phone            String
+  // Ko‘p markazli platforma: qaysi o‘quv markaziga tegishli (CREATOR uchun null)
+  centerId         String?
+  password         String
+  firstName        String
+  lastName         String
+  avatar           String?
+  role             SystemRole
+  customRoleId     String?
+  isActive         Boolean    @default(true)
   // Oshirilsa — eski tokenlar (barcha qurilmalardagi sessiyalar) bekor bo'ladi
-  sessionVersion Int        @default(0)
+  sessionVersion   Int        @default(0)
   // Shu foydalanuvchi uchun bir vaqtdagi sessiyalar chegarasi (null — rol bo'yicha umumiy qoida)
-  maxSessions    Int?
-  lastLoginAt    DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  maxSessions      Int?
+  lastLoginAt      DateTime?
+  // Ikki bosqichli kirish (SMS yoki Telegram kodi) — Super admin va Creator uchun
+  twoFactorEnabled Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
   customRole CustomRole? @relation(fields: [customRoleId], references: [id])
 
@@ -57,8 +65,14 @@ model User {
   smsLogs            SmsLog[]            @relation("SmsSentBy")
   announcements      Announcement[]      @relation("AnnouncementAuthor")
   sessions           UserSession[]
+  telegramLink       TelegramLink?
+  parentLinks        ParentLink[]
+  twoFactorCodes     TwoFactorCode[]
 
+  // Bitta raqam turli markazlarda alohida hisob bo‘lishi mumkin
+  @@unique([centerId, phone])
   @@index([phone])
+  @@index([centerId])
   @@index([role])
   @@index([isActive])
 }
@@ -124,16 +138,21 @@ model RolePermission {
 
 model Subject {
   id        String   @id @default(cuid())
-  name      String   @unique
+  centerId  String?
+  name      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   courses  Course[]
   teachers TeacherSubject[]
+
+  @@unique([centerId, name])
+  @@index([centerId])
 }
 
 model Course {
   id               String   @id @default(cuid())
+  centerId         String?
   name             String
   description      String?
   price            Int
@@ -143,7 +162,7 @@ model Course {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  subject       Subject        @relation(fields: [subjectId], references: [id])
+  subject       Subject          @relation(fields: [subjectId], references: [id])
   groups        Group[]
   leads         Lead[]
   subscriptions Subscription[]
@@ -152,6 +171,7 @@ model Course {
 
   @@index([subjectId])
   @@index([isActive])
+  @@index([centerId])
 }
 
 // ============================================
@@ -166,12 +186,14 @@ model Teacher {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   subjects   TeacherSubject[]
   groups     Group[]
   lessons    Lesson[]
   videoRooms VideoRoom[]
   homeworks  Homework[]
+  salaryRule SalaryRule?
+  payouts    SalaryPayout[]
 }
 
 model TeacherSubject {
@@ -190,12 +212,15 @@ model TeacherSubject {
 // ============================================
 
 model Student {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  leadId    String?  @unique
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  leadId      String?  @unique
+  notes       String?
+  // Ota-ona (oylik hisobot, eslatmalar va ota-ona kabineti uchun)
+  parentName  String?
+  parentPhone String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   lead                Lead?                @relation(fields: [leadId], references: [id])
@@ -218,6 +243,7 @@ model Student {
   referrals           Referral[]           @relation("Referrer")
   certificates        Certificate[]
   placementResults    PlacementResult[]
+  parentLinks         ParentLink[]
 
   @@index([userId])
 }
@@ -271,6 +297,7 @@ enum LeadStatus {
 
 model Lead {
   id              String     @id @default(cuid())
+  centerId        String?
   name            String
   phone           String
   instagram       String?
@@ -295,6 +322,7 @@ model Lead {
   @@index([operatorId, status])
   @@index([status])
   @@index([createdAt])
+  @@index([centerId])
 }
 
 model LeadActivity {
@@ -350,11 +378,14 @@ model Group {
   startDate   DateTime
   status      GroupStatus @default(ACTIVE)
   maxStudents Int         @default(20)
+  // Filial (bo‘lmasa — asosiy manzil)
+  branchId    String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
-  course     Course         @relation(fields: [courseId], references: [id])
-  teacher    Teacher        @relation(fields: [teacherId], references: [id])
+  course     Course            @relation(fields: [courseId], references: [id])
+  branch     Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  teacher    Teacher           @relation(fields: [teacherId], references: [id])
   students   GroupStudent[]
   schedules  Schedule[]
   lessons    Lesson[]
@@ -628,9 +659,10 @@ model MessageAttachment {
 
 model VideoRoom {
   id          String    @id @default(cuid())
+  centerId    String?
   groupId     String
   teacherId   String
-  livekitRoom String    @unique
+  livekitRoom String
   startedAt   DateTime  @default(now())
   // Ustoz brauzeridan har 30 soniyada keladigan "tirik" signali
   lastSeenAt  DateTime?
@@ -642,9 +674,11 @@ model VideoRoom {
   teacher      Teacher            @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   participants VideoParticipant[]
 
+  @@unique([centerId, livekitRoom])
   @@index([groupId])
   @@index([teacherId])
   @@index([startedAt])
+  @@index([centerId])
 }
 
 model VideoParticipant {
@@ -828,6 +862,7 @@ enum SmsStatus {
 
 model SmsLog {
   id        String    @id @default(cuid())
+  centerId  String?
   phone     String
   message   String
   purpose   String
@@ -841,10 +876,12 @@ model SmsLog {
 
   @@index([createdAt])
   @@index([phone])
+  @@index([centerId])
 }
 
 model Announcement {
   id          String   @id @default(cuid())
+  centerId    String?
   title       String
   body        String
   groupId     String?
@@ -858,6 +895,7 @@ model Announcement {
   createdBy User @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([createdAt])
+  @@index([centerId])
 }
 
 model PasswordReset {
@@ -874,9 +912,11 @@ model PasswordReset {
   @@index([userId, createdAt])
 }
 
-/// Markaz sozlamalari (yagona yozuv, id = "default")
+/// Markaz sozlamalari — har bir o‘quv markazi uchun bitta yozuv
 model CenterSettings {
-  id                      String   @id @default("default")
+  id                      String   @id @default(cuid())
+  // Har bir markazning o‘z sozlamalari (eski yagona yozuv id = "default")
+  centerId                String?  @unique
   centerName              String   @default("Alif Academy")
   phone                   String   @default("")
   email                   String   @default("")
@@ -893,6 +933,11 @@ model CenterSettings {
   sessionLimitMode        String   @default("REPLACE_OLDEST")
   // Shuncha kun faollik bo'lmasa sessiya tugaydi (0 — o'chirilgan)
   sessionIdleDays         Int      @default(7)
+  // Avtomatik eslatmalar kanallari
+  smsReminders            Boolean  @default(false)
+  telegramReminders       Boolean  @default(true)
+  debtReminders           Boolean  @default(true)
+  parentMonthlyReport     Boolean  @default(true)
   updatedAt               DateTime @updatedAt
 }
 
@@ -900,7 +945,8 @@ model CenterSettings {
 // joriy sahifa/video holatini shu yerdan oladi. Har bir xona uchun bitta qator.
 model LivePresentation {
   id          String   @id @default(cuid())
-  room        String   @unique
+  centerId    String?
+  room        String
   // Joriy holat: { kind: "slides" | "video", ... } yoki null
   state       Json?
   // Shu xonada oldin ochilgan taqdimotlar (qayta ochish uchun, oxirgi 15 ta)
@@ -908,6 +954,9 @@ model LivePresentation {
   updatedById String?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
+
+  @@unique([centerId, room])
+  @@index([centerId])
 }
 
 // ============================================
@@ -950,6 +999,7 @@ model StudentGoal {
 // So'z kartochkalari (ustoz CRM'da tuzadi)
 model FlashcardDeck {
   id          String      @id @default(cuid())
+  centerId    String?
   courseId    String
   groupId     String?
   title       String
@@ -961,6 +1011,7 @@ model FlashcardDeck {
 
   @@index([courseId])
   @@index([groupId])
+  @@index([centerId])
 }
 
 model Flashcard {
@@ -1072,7 +1123,8 @@ model DirectMessage {
 // Promokodlar
 model PromoCode {
   id              String            @id @default(cuid())
-  code            String            @unique
+  centerId        String?
+  code            String
   description     String?
   discountPercent Int?
   bonusDays       Int?
@@ -1083,6 +1135,9 @@ model PromoCode {
   createdById     String
   createdAt       DateTime          @default(now())
   redemptions     PromoRedemption[]
+
+  @@unique([centerId, code])
+  @@index([centerId])
 }
 
 model PromoRedemption {
@@ -1159,4 +1214,210 @@ model ReminderLog {
   id        String   @id @default(cuid())
   key       String   @unique
   createdAt DateTime @default(now())
+}
+
+// ============================================
+// KO‘P MARKAZLI PLATFORMA (ijaraga beriladigan CRM)
+// ============================================
+
+enum CenterStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+/// Platformaga ulangan o‘quv markazi. Creator yaratadi va Super admin (OWNER) loginini beradi.
+/// Markaz ma'lumotlari ildiz jadvallardagi centerId orqali ajratiladi (src/lib/tenant.ts).
+model Center {
+  id           String          @id @default(cuid())
+  name         String
+  // Qisqa kod: o‘quvchi ilovada markazni tanlaganda va ariza yuborganda
+  code         String          @unique
+  phone        String          @default("")
+  city         String          @default("")
+  status       CenterStatus    @default(ACTIVE)
+  // START | STANDARD | PRO | PREMIUM
+  plan         String          @default("START")
+  maxStudents  Int             @default(100)
+  // Oylik ijara narxi (so‘m)
+  monthlyPrice Int             @default(349000)
+  paidUntil    DateTime?
+  note         String?
+  // Brend: CRM va ilovada markazning o‘z logotipi va rangi
+  logoUrl      String?
+  brandColor   String?
+  invoices     CenterInvoice[]
+  events       CenterEvent[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([status])
+}
+
+// ============================================
+// PLATFORMA: ijara hisob-fakturalari va markaz tarixi (Creator)
+// ============================================
+
+enum CenterInvoiceStatus {
+  UNPAID
+  PAID
+  VOID
+}
+
+/// Markazning oylik ijara hisob-fakturasi. To‘langanda markazning paidUntil muddati uzayadi.
+model CenterInvoice {
+  id        String              @id @default(cuid())
+  centerId  String
+  // YYYY-MM
+  period    String
+  amount    Int
+  status    CenterInvoiceStatus @default(UNPAID)
+  dueDate   DateTime
+  paidAt    DateTime?
+  method    String?
+  note      String?
+  createdAt DateTime            @default(now())
+
+  center Center @relation(fields: [centerId], references: [id], onDelete: Cascade)
+
+  @@unique([centerId, period])
+  @@index([status])
+}
+
+/// Markaz hayotidagi hodisalar: qo‘shildi, tarif o‘zgardi, to‘xtatildi (ketdi), qaytdi.
+model CenterEvent {
+  id        String   @id @default(cuid())
+  centerId  String
+  // CREATED | PLAN_CHANGED | SUSPENDED | ACTIVATED
+  type      String
+  fromPlan  String?
+  toPlan    String?
+  fromPrice Int?
+  toPrice   Int?
+  note      String?
+  createdAt DateTime @default(now())
+
+  center Center @relation(fields: [centerId], references: [id], onDelete: Cascade)
+
+  @@index([centerId, createdAt])
+  @@index([type, createdAt])
+}
+
+// ============================================
+// MOLIYA: filiallar, xarajatlar, ustoz oyligi
+// ============================================
+
+model Branch {
+  id        String   @id @default(cuid())
+  centerId  String?
+  name      String
+  address   String   @default("")
+  phone     String   @default("")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  groups   Group[]
+  expenses Expense[]
+
+  @@index([centerId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  centerId    String?
+  branchId    String?
+  // RENT | SALARY | MARKETING | UTILITIES | SUPPLIES | OTHER
+  category    String
+  amount      Int
+  date        DateTime
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([centerId, date])
+}
+
+enum SalaryType {
+  FIXED
+  PER_LESSON
+  PER_STUDENT
+  PERCENT
+}
+
+/// Ustoz oyligi qoidasi: belgilangan summa, dars yoki o‘quvchi boshiga, yoki tushumdan foiz.
+model SalaryRule {
+  id        String     @id @default(cuid())
+  teacherId String     @unique
+  type      SalaryType @default(PER_LESSON)
+  // so‘m (FIXED / PER_LESSON / PER_STUDENT) yoki foiz (PERCENT)
+  amount    Int        @default(0)
+  updatedAt DateTime   @updatedAt
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+}
+
+/// Oy uchun hisoblangan va to‘langan ustoz oyligi.
+model SalaryPayout {
+  id        String   @id @default(cuid())
+  teacherId String
+  // YYYY-MM
+  month     String
+  amount    Int
+  details   Json
+  paidAt    DateTime @default(now())
+  paidById  String
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, month])
+}
+
+// ============================================
+// OTA-ONA, TELEGRAM, IKKI BOSQICHLI KIRISH
+// ============================================
+
+/// Ota-ona hisobi (User.role = PARENT) ↔ farzand (o‘quvchi).
+model ParentLink {
+  id           String   @id @default(cuid())
+  parentUserId String
+  studentId    String
+  createdAt    DateTime @default(now())
+
+  parent  User    @relation(fields: [parentUserId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([parentUserId, studentId])
+  @@index([studentId])
+}
+
+/// Foydalanuvchining Telegram chati — eslatmalar va kirish kodlari bot orqali yuboriladi.
+model TelegramLink {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  chatId    String?
+  username  String?
+  // Ulash uchun bir martalik kod (t.me/bot?start=KOD)
+  linkCode  String?   @unique
+  linkedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([chatId])
+}
+
+/// Ikki bosqichli kirish kodi (SMS yoki Telegram).
+model TwoFactorCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

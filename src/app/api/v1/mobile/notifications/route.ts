@@ -1,26 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMobileStudent } from "@/lib/mobile-auth";
+import { getMobileAccount } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
   try {
-    const student = await getMobileStudent(req);
-    if (!student) {
+    // O‘quvchi ham, ota-ona ham — bildirishnomalar foydalanuvchi bo‘yicha
+    const account = await getMobileAccount(req);
+    if (!account) {
       return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
     }
 
-    // Get the userId from student
-    const studentRecord = await prisma.student.findUnique({
-      where: { id: student.id },
-      include: { user: true },
-    });
-
-    if (!studentRecord) {
-      return NextResponse.json({ error: "Talaba topilmadi" }, { status: 404 });
-    }
-
     const notifications = await prisma.notification.findMany({
-      where: { userId: studentRecord.userId },
+      where: { userId: account.userId },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
@@ -58,23 +49,15 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const student = await getMobileStudent(req);
-    if (!student) {
+    // O‘quvchi ham, ota-ona ham — bildirishnomalar foydalanuvchi bo‘yicha
+    const account = await getMobileAccount(req);
+    if (!account) {
       return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
-    }
-
-    const studentRecord = await prisma.student.findUnique({
-      where: { id: student.id },
-      include: { user: true },
-    });
-
-    if (!studentRecord) {
-      return NextResponse.json({ error: "Talaba topilmadi" }, { status: 404 });
     }
 
     // Mark all as read
     await prisma.notification.updateMany({
-      where: { userId: studentRecord.userId, isRead: false },
+      where: { userId: account.userId, isRead: false },
       data: { isRead: true },
     });
 

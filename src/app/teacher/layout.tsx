@@ -1,4 +1,4 @@
-import { requirePanelSession } from "@/lib/panel-session";
+import { requirePanelSession, panelBrand } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
 import { LiveStreamProvider } from "@/components/live/live-stream-context";
 
@@ -8,12 +8,18 @@ export default async function TeacherLayout({
   children: React.ReactNode;
 }) {
   const session = await requirePanelSession("TEACHER");
+  const brand = await panelBrand();
 
   return (
     <LiveStreamProvider>
-      <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))]">
+      <div
+      className="flex h-screen overflow-hidden bg-[hsl(var(--background))]"
+      style={brand.primary ? ({ "--primary": brand.primary, "--ring": brand.primary, "--brand-accent": brand.primary } as React.CSSProperties) : undefined}
+    >
         <Sidebar
           role="TEACHER"
+        centerName={brand.name}
+        logoUrl={brand.logoUrl}
           userName={`${session.firstName} ${session.lastName}`}
           userRole={session.role}
         />

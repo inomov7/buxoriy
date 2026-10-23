@@ -1,5 +1,6 @@
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { prisma } from "@/lib/db";
+import { currentCenterId, liveKitRoomName } from "@/lib/tenant";
 
 export function getLivekitConfig() {
   const apiKey = process.env.LIVEKIT_API_KEY;
@@ -31,7 +32,8 @@ export async function createLivekitToken(opts: {
     ttl: opts.ttl ?? "4h",
   });
   at.addGrant({
-    room: opts.room,
+    // Turli markazlarda guruh nomlari bir xil bo‘lishi mumkin — LiveKit xonasi markaz bilan ajratiladi
+    room: liveKitRoomName(opts.room, await currentCenterId()),
     roomJoin: true,
     canPublish: true,
     canSubscribe: true,

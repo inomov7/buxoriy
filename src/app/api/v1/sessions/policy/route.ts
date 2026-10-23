@@ -43,7 +43,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const before = await getCenterSettings();
-  await prisma.centerSettings.update({ where: { id: "default" }, data });
+  await prisma.centerSettings.update({ where: { id: before.id }, data });
   invalidateSessionPolicy();
   await audit(session.userId, "SESSION_POLICY_UPDATE", "CenterSettings", "default", {
     oldValue: Object.fromEntries(Object.keys(data).map((k) => [k, before[k as keyof typeof before]])),

@@ -21,9 +21,10 @@ async function main() {
   if (!group) throw new Error("Demo hisobni biriktirish uchun faol guruh topilmadi");
 
   const user = await prisma.user.upsert({
-    where: { phone },
+    where: { centerId_phone: { centerId: "default", phone } },
     update: { password: await bcrypt.hash(password, 12), isActive: true, role: "STUDENT" },
     create: {
+      centerId: "default",
       phone,
       password: await bcrypt.hash(password, 12),
       firstName: "Demo",

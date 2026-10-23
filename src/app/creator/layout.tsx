@@ -1,0 +1,15 @@
+import { requirePanelSession } from "@/lib/panel-session";
+import { Sidebar } from "@/components/layout/sidebar";
+
+export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
+  const session = await requirePanelSession("CREATOR");
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))]">
+      <Sidebar role="CREATOR" userName={`${session.firstName} ${session.lastName}`} userRole={session.role} />
+      <main className="flex-1 overflow-y-auto">
+        <div className="p-4 lg:p-6 pt-20 lg:pt-6">{children}</div>
+      </main>
+    </div>
+  );
+}

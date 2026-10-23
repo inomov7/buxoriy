@@ -158,7 +158,7 @@ export async function roomGroupId(room: string): Promise<string | null> {
 }
 
 export async function getPresentation(room: string) {
-  const row = await prisma.livePresentation.findUnique({ where: { room } });
+  const row = await prisma.livePresentation.findFirst({ where: { room } });
   return {
     state: (row?.state as PresentationState | null) ?? null,
     library: (row?.library as unknown as LibraryItem[]) ?? [],
@@ -167,7 +167,7 @@ export async function getPresentation(room: string) {
 }
 
 export async function savePresentation(room: string, state: PresentationState | null, userId: string) {
-  const existing = await prisma.livePresentation.findUnique({ where: { room } });
+  const existing = await prisma.livePresentation.findFirst({ where: { room } });
   let library = ((existing?.library as unknown as LibraryItem[]) ?? []).filter(Boolean);
   if (state && !library.some((i) => i.id === state.id)) {
     const item: LibraryItem =
@@ -178,11 +178,17 @@ export async function savePresentation(room: string, state: PresentationState | 
   }
   const stateJson = (state ?? null) as unknown as Prisma.InputJsonValue;
   const libraryJson = library as unknown as Prisma.InputJsonValue;
-  await prisma.livePresentation.upsert({
-    where: { room },
-    create: { room, state: state ? stateJson : undefined, library: libraryJson, updatedById: userId },
-    update: { state: state ? stateJson : (null as unknown as Prisma.InputJsonValue), library: libraryJson, updatedById: userId },
-  });
+  // Xona nomi faqat markaz ichida unikal — yozuv markaz bo‘yicha topiladi
+  if (existing) {
+    await prisma.livePresentation.update({
+      where: { id: existing.id },
+      data: { state: state ? stateJson : (null as unknown as Prisma.InputJsonValue), library: libraryJson, updatedById: userId },
+    });
+  } else {
+    await prisma.livePresentation.create({
+      data: { room, state: state ? stateJson : undefined, library: libraryJson, updatedById: userId },
+    });
+  }
   return { state, library, serverNow: Date.now() };
 }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { RoomServiceClient, DataPacket_Kind } from "livekit-server-sdk";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 import { findActiveVideoRoom } from "@/lib/livekit";
+import { currentCenterId, liveKitRoomName } from "@/lib/tenant";
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,13 +28,15 @@ export async function POST(req: NextRequest) {
     }
 
     const client = new RoomServiceClient(wsUrl, apiKey, apiSecret);
+    // LiveKit'dagi haqiqiy xona nomi (markaz bo‘yicha ajratilgan)
+    const lkRoom = liveKitRoomName(room, await currentCenterId());
     const teacherName = `${session.firstName} ${session.lastName}`;
 
     if (muteAll) {
       // Mute all participants except current teacher
       let mutedCount = 0;
       try {
-        const participants = await client.listParticipants(room);
+        const participants = await client.listParticipants(lkRoom);
         for (const p of participants) {
           // Xodimlarni (o'qituvchi/admin) ovozsiz qilmaymiz
           if (p.identity.startsWith("staff-")) {
@@ -43,7 +46,7 @@ export async function POST(req: NextRequest) {
             // TrackType.AUDIO is 0
             if (track.type === 0 && !track.muted) {
               try {
-                await client.mutePublishedTrack(room, p.identity, track.sid, true);
+                await client.mutePublishedTrack(lkRoom, p.identity, track.sid, true);
                 mutedCount++;
               } catch (muteErr) {
                 console.warn(`Failed to mute track for ${p.identity}:`, muteErr);
@@ -65,7 +68,7 @@ export async function POST(req: NextRequest) {
       );
 
       try {
-        await client.sendData(room, payload, DataPacket_Kind.RELIABLE);
+        await client.sendData(lkRoom, payload, DataPacket_Kind.RELIABLE);
       } catch (dataErr) {
         console.warn("Could not send data packet via SDK:", dataErr);
       }
@@ -80,11 +83,11 @@ export async function POST(req: NextRequest) {
     if (identity) {
       // Mute a specific participant
       try {
-        const p = await client.getParticipant(room, identity);
+        const p = await client.getParticipant(lkRoom, identity);
         if (p) {
           for (const track of p.tracks) {
             if (track.type === 0 && !track.muted) {
-              await client.mutePublishedTrack(room, identity, track.sid, true);
+              await client.mutePublishedTrack(lkRoom, identity, track.sid, true);
             }
           }
         }
@@ -103,7 +106,7 @@ export async function POST(req: NextRequest) {
       );
 
       try {
-        await client.sendData(room, payload, DataPacket_Kind.RELIABLE);
+        await client.sendData(lkRoom, payload, DataPacket_Kind.RELIABLE);
       } catch (dataErr) {
         console.warn("Could not send data packet via SDK:", dataErr);
       }

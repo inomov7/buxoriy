@@ -19,6 +19,45 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isLocalEnv, setIsLocalEnv] = useState(false);
+  // Raqam bir nechta o‘quv markazida xodim bo‘lsa — qaysi markazga kirishni tanlaydi
+  const [centers, setCenters] = useState<{ id: string; name: string; code: string; city: string }[] | null>(null);
+  // Ikki bosqichli kirish: kod Telegram yoki SMS orqali keladi
+  const [otp, setOtp] = useState<{ token: string; channel: string } | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+
+  const verifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otp) return;
+    setError("");
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/v1/auth/login/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ otpToken: otp.token, code: otpCode }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.error || "Kod noto‘g‘ri");
+        return;
+      }
+      window.location.assign(data.data.redirectTo);
+    } catch {
+      setError("Serverga ulanishda xatolik yuz berdi");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (host === "localhost" || host === "127.0.0.1" || process.env.NODE_ENV === "development") {
+        setIsLocalEnv(true);
+      }
+    }
+  }, []);
 
   // Sessiya administrator tomonidan tugatilgan yoki muddati o'tgan bo'lsa — sababini ko'rsatamiz
   useEffect(() => {
@@ -30,8 +69,8 @@ export default function LoginPage() {
     return () => clearTimeout(t);
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e: React.FormEvent | null, centerId?: string) => {
+    e?.preventDefault();
     setError("");
     setIsLoading(true);
 
@@ -45,18 +84,26 @@ export default function LoginPage() {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: normalizedPhone, password }),
+        body: JSON.stringify({ phone: normalizedPhone, password, centerId }),
       });
 
       const data = await res.json();
 
+      if (data.needCenter) {
+        setCenters(data.centers);
+        return;
+      }
+      if (data.needOtp) {
+        setCenters(null);
+        setOtp({ token: data.otpToken, channel: data.channel });
+        return;
+      }
       if (!data.success) {
         setError(data.error || "Xatolik yuz berdi");
         return;
       }
 
-      router.push(data.data.redirectTo);
-      router.refresh();
+      window.location.assign(data.data.redirectTo);
     } catch {
       setError("Serverga ulanishda xatolik yuz berdi");
     } finally {
@@ -134,6 +181,59 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {otp && (
+            <form onSubmit={verifyOtp} className="mb-6 p-5 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] space-y-3">
+              <p className="text-sm font-semibold text-[hsl(var(--foreground))]">Tasdiqlash kodi</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                {otp.channel === "telegram"
+                  ? "6 xonali kod Telegram botimizga yuborildi."
+                  : otp.channel === "sms"
+                    ? "6 xonali kod telefoningizga SMS qilib yuborildi."
+                    : "Sinov rejimi: kod server logida."}
+              </p>
+              <input
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                placeholder="______"
+                className="w-full h-12 px-4 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-center text-2xl tracking-[0.5em] font-mono"
+              />
+              <button
+                type="submit"
+                disabled={isLoading || otpCode.length !== 6}
+                className="w-full h-11 rounded-xl gradient-primary text-white font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                Tasdiqlash
+              </button>
+            </form>
+          )}
+
+          {centers && (
+            <div className="mb-6 p-4 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] space-y-3">
+              <p className="text-sm font-semibold text-[hsl(var(--foreground))]">Qaysi o‘quv markaziga kirasiz?</p>
+              {centers.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleSubmit(null, c.id)}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-xl border border-[hsl(var(--border))] hover:bg-[hsl(var(--accent))] text-left cursor-pointer disabled:opacity-50"
+                >
+                  <span>
+                    <span className="block font-semibold text-sm text-[hsl(var(--foreground))]">{c.name}</span>
+                    <span className="block text-xs text-[hsl(var(--muted-foreground))]">
+                      {c.code}
+                      {c.city ? ` · ${c.city}` : ""}
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold text-[hsl(var(--primary))]">Kirish →</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Error */}
             {error && (
@@ -154,7 +254,7 @@ export default function LoginPage() {
                   type="tel"
                   placeholder="+998 90 123 45 67"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => { setPhone(e.target.value); setCenters(null); }}
                   className="w-full h-12 pl-12 pr-4 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] focus:border-transparent transition-all"
                   required
                 />
@@ -173,7 +273,7 @@ export default function LoginPage() {
                   type={showPassword ? "text" : "password"}
                   placeholder="Parolni kiriting"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => { setPassword(e.target.value); setCenters(null); }}
                   className="w-full h-12 pl-12 pr-12 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] placeholder:text-[hsl(var(--muted-foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] focus:border-transparent transition-all"
                   required
                 />
@@ -209,8 +309,8 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Login Cards — faqat ishlab chiqishda; production build'ga test parollari tushmaydi */}
-          {process.env.NODE_ENV === "development" && (
+          {/* Quick Login Cards */}
+          {isLocalEnv && (
           <div className="mt-8 pt-6 border-t border-[hsl(var(--border))]">
             <p className="text-xs font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))] mb-3 text-center">
               Tezkor kirish (Tizim akkauntlari)

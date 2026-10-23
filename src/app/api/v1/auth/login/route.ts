@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { createToken, verifyPassword } from "@/lib/auth";
+import { lookupLogin, LOGIN_MESSAGES } from "@/lib/login-accounts";
 import { loginSchema } from "@/schemas/auth";
-import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
-import { audit } from "@/lib/audit";
-import { openSession, SessionLimitError } from "@/lib/sessions";
+import { loginBlocked, loginFailed } from "@/lib/rate-limit";
+import { finishWebLogin } from "@/lib/web-login";
+import { issueOtp } from "@/lib/two-factor";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -48,127 +47,45 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: blocked }, { status: 429 });
     }
 
-    // Find user
-    const user = await prisma.user.findUnique({
-      where: { phone: normalizedPhone },
+    // Bir raqam bir nechta markazda xodim bo‘lishi mumkin — paroli mos hisoblar orasidan tanlanadi
+    const found = await lookupLogin({
+      phones: [normalizedPhone],
+      password,
+      roles: ["CREATOR", "OWNER", "CALL_CENTER", "TEACHER", "STUDENT"],
+      centerId: typeof body.centerId === "string" ? body.centerId : null,
     });
-
-    if (!user) {
+    if (found.kind === "invalid") {
       loginFailed(request, normalizedPhone);
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Telefon raqami yoki parol noto'g'ri",
-        },
-        { status: 401 }
-      );
+      return NextResponse.json({ success: false, error: LOGIN_MESSAGES.invalid }, { status: 401 });
     }
+    if (found.kind === "blocked" || found.kind === "suspended") {
+      return NextResponse.json({ success: false, error: LOGIN_MESSAGES[found.kind] }, { status: 403 });
+    }
+    if (found.kind === "choose") {
+      return NextResponse.json({ success: false, needCenter: true, centers: found.centers });
+    }
+    const user = found.user;
 
-    // Check if user is active
-    if (!user.isActive) {
+    if (user.role === "STUDENT" || user.role === "PARENT") {
       return NextResponse.json(
         {
           success: false,
-          error: "Sizning hisobingiz bloklangan. Administrator bilan bog'laning.",
+          error: "O'quvchilar CRM boshqaruv paneliga emas, mobil ilova orqali kirishlari lozim.",
         },
         { status: 403 }
       );
     }
 
-    // Verify password
-    const isValid = await verifyPassword(password, user.password);
-    if (!isValid) {
-      loginFailed(request, normalizedPhone);
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Telefon raqami yoki parol noto'g'ri",
-        },
-        { status: 401 }
-      );
-    }
-
-    // Har bir kirish — alohida sessiya (chegara to'lgan bo'lsa siyosatga ko'ra)
-    let sid: string;
-    try {
-      sid = await openSession(user, request, "web");
-    } catch (e) {
-      if (e instanceof SessionLimitError) {
-        return NextResponse.json({ success: false, error: e.message }, { status: 409 });
+    if (user.twoFactorEnabled) {
+      // Ikki bosqichli kirish: kod Telegram yoki SMS orqali, sessiya kod tasdiqlangach ochiladi
+      const otp = await issueOtp(user);
+      if (otp) {
+        return NextResponse.json({ success: false, needOtp: true, otpToken: otp.otpToken, channel: otp.channel });
       }
-      throw e;
+      console.warn(`2FA yoqilgan, lekin kod yuborish kanali yo‘q: ${user.id}`);
     }
 
-    // Create JWT token
-    const token = await createToken({
-      userId: user.id,
-      phone: user.phone,
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      sid,
-    });
-
-    loginSucceeded(normalizedPhone);
-    await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: user.role, channel: "web" } });
-
-    // Update last login
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    // Determine redirect path based on role
-    const redirectPaths: Record<string, string> = {
-      OWNER: "/owner",
-      CALL_CENTER: "/call-center",
-      TEACHER: "/teacher",
-    };
-
-    const redirectTo = redirectPaths[user.role] || "/login";
-
-    // Set cookie
-    const corsHeaders = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    };
-
-    const userData = {
-      id: user.id,
-      phone: user.phone,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      first_name: user.firstName,
-      last_name: user.lastName,
-      role: user.role,
-      avatar: user.avatar,
-      avatar_url: user.avatar,
-    };
-
-    // Set cookie and return JSON with tokens for mobile app compatibility
-    const response = NextResponse.json({
-      success: true,
-      token,
-      access_token: token,
-      refresh_token: token,
-      user: userData,
-      data: {
-        user: userData,
-        token,
-        redirectTo,
-      },
-    }, { headers: corsHeaders });
-
-    response.cookies.set("auth-token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-      path: "/",
-    });
-
-    return response;
+    return finishWebLogin(request, user, found.center);
   } catch (error) {
     console.error("Login error:", error);
     return NextResponse.json(

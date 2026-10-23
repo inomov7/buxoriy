@@ -44,6 +44,12 @@ import {
   CalendarX,
   Mail,
   Gift,
+  Building2,
+  Wallet,
+  DatabaseBackup,
+  PiggyBank,
+  HandCoins,
+  MapPinned,
 } from "lucide-react";
 
 interface NavItem {
@@ -54,10 +60,20 @@ interface NavItem {
 }
 
 interface SidebarProps {
-  role: "OWNER" | "CALL_CENTER" | "TEACHER";
+  role: "CREATOR" | "OWNER" | "CALL_CENTER" | "TEACHER";
   userName: string;
   userRole: string;
+  /** Sarlavhada ko‘rinadigan o‘quv markazi nomi */
+  centerName?: string;
+  /** Markaz logotipi (bo‘lmasa standart belgi) */
+  logoUrl?: string | null;
 }
+
+const creatorNavItems: NavItem[] = [
+  { title: "Markazlar", href: "/creator", icon: <Building2 className="w-5 h-5" /> },
+  { title: "Moliya", href: "/creator/billing", icon: <Wallet className="w-5 h-5" /> },
+  { title: "Tizim", href: "/creator/system", icon: <DatabaseBackup className="w-5 h-5" /> },
+];
 
 const ownerNavItems: NavItem[] = [
   { title: "Dashboard", href: "/owner", icon: <LayoutDashboard className="w-5 h-5" /> },
@@ -72,6 +88,9 @@ const ownerNavItems: NavItem[] = [
   { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
   { title: "Takliflar va promo", href: "/owner/promo", icon: <Gift className="w-5 h-5" /> },
   { title: "To'lovlar", href: "/owner/payments", icon: <CreditCard className="w-5 h-5" /> },
+  { title: "Moliya", href: "/owner/finance", icon: <PiggyBank className="w-5 h-5" /> },
+  { title: "Ustozlar oyligi", href: "/owner/salaries", icon: <HandCoins className="w-5 h-5" /> },
+  { title: "Filiallar", href: "/owner/branches", icon: <MapPinned className="w-5 h-5" /> },
   { title: "Abonementlar", href: "/owner/subscriptions", icon: <CalendarClock className="w-5 h-5" /> },
   { title: "Statistika", href: "/owner/statistics", icon: <BarChart3 className="w-5 h-5" /> },
   { title: "Chat monitoring", href: "/owner/chat-monitoring", icon: <MessageSquare className="w-5 h-5" /> },
@@ -108,11 +127,12 @@ const teacherNavItems: NavItem[] = [
   { title: "Uyga vazifa", href: "/teacher/homework", icon: <FileText className="w-5 h-5" /> },
   { title: "Kutubxona", href: "/teacher/library", icon: <Library className="w-5 h-5" /> },
   { title: "Bildirishnomalar", href: "/teacher/notifications", icon: <Bell className="w-5 h-5" /> },
+  { title: "Oyligim", href: "/teacher/salary", icon: <HandCoins className="w-5 h-5" /> },
   { title: "Profil", href: "/teacher/profile", icon: <UserCircle className="w-5 h-5" /> },
   { title: "Qurilmalarim", href: "/teacher/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
-export function Sidebar({ role, userName, userRole }: SidebarProps) {
+export function Sidebar({ role, userName, userRole, centerName, logoUrl }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
@@ -139,14 +159,17 @@ export function Sidebar({ role, userName, userRole }: SidebarProps) {
   }, []);
 
   const navItems =
-    role === "OWNER"
+    role === "CREATOR"
+      ? creatorNavItems
+      : role === "OWNER"
       ? ownerNavItems
       : role === "CALL_CENTER"
         ? callCenterNavItems
         : teacherNavItems;
 
   const roleLabels: Record<string, string> = {
-    OWNER: "Direktor",
+    CREATOR: "Platforma egasi",
+    OWNER: "Super admin",
     CALL_CENTER: "Operator",
     TEACHER: "O'qituvchi",
   };
@@ -171,15 +194,22 @@ export function Sidebar({ role, userName, userRole }: SidebarProps) {
         "flex items-center gap-3 px-4 h-16 border-b border-[hsl(var(--sidebar-border))] flex-shrink-0",
         isCollapsed && "justify-center px-2"
       )}>
-        <div className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center flex-shrink-0">
-          <GraduationCap className="w-5 h-5 text-white" />
-        </div>
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoUrl} alt="" className="w-9 h-9 rounded-xl object-cover flex-shrink-0 bg-white" />
+        ) : (
+          <div className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center flex-shrink-0">
+            <GraduationCap className="w-5 h-5 text-white" />
+          </div>
+        )}
         {!isCollapsed && (
           <div className="flex-1 min-w-0">
-            <h1 className="text-sm font-bold text-[hsl(var(--sidebar-foreground))] truncate">
-              Ta&apos;lim Markazi
+            <h1 className="text-sm font-bold text-[hsl(var(--sidebar-foreground))] truncate" title={centerName}>
+              {role === "CREATOR" ? "Alif Edu" : centerName || "Ta'lim Markazi"}
             </h1>
-            <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">CRM</p>
+            <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">
+              {role === "CREATOR" ? "Platforma boshqaruvi" : "CRM"}
+            </p>
           </div>
         )}
         {/* Desktop collapse button */}

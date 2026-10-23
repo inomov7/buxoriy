@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { getSession } from "@/lib/auth";
 import { sendSms, smsStatusLabel } from "@/lib/sms";
+import { studentCapacityError } from "@/lib/creator";
 
 class LeadConversionError extends Error {}
 
@@ -189,6 +190,9 @@ export async function POST(
     const nameParts = lead.name.trim().split(/\s+/);
     const firstName = nameParts[0] || "O'quvchi";
     const lastName = nameParts.slice(1).join(" ") || "Talaba";
+
+    const capacity = await studentCapacityError();
+    if (capacity) return NextResponse.json({ error: capacity }, { status: 403 });
 
     // Atomik tranzaksiya: barcha operatsiyalar birgalikda bajariladi yoki butunlay bekor qilinadi
     const { student } = await prisma.$transaction(async (tx) => {

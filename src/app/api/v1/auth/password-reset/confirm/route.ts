@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { systemPrisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { reset as resetLimit } from "@/lib/rate-limit";
@@ -23,22 +23,24 @@ export async function POST(req: NextRequest) {
     const weak = passwordProblem(newPassword);
     if (weak) return NextResponse.json({ error: weak }, { status: 400 });
 
-    const user = await prisma.user.findFirst({ where: { phone, isActive: true }, select: { id: true } });
-    const pending = user
-      ? await prisma.passwordReset.findFirst({
-          where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
+    // Raqamning barcha markazlardagi hisoblari bitta kod bilan tiklanadi
+    const users = await systemPrisma.user.findMany({ where: { phone, isActive: true }, select: { id: true } });
+    const pending = users.length
+      ? await systemPrisma.passwordReset.findFirst({
+          where: { userId: { in: users.map((u) => u.id) }, usedAt: null, expiresAt: { gt: new Date() } },
           orderBy: { createdAt: "desc" },
         })
       : null;
 
-    if (!user || !pending || pending.attempts >= MAX_CODE_ATTEMPTS) {
+    if (!pending || pending.attempts >= MAX_CODE_ATTEMPTS) {
       return NextResponse.json({ error: INVALID }, { status: 400 });
     }
 
     if (!codeMatches(code, pending.codeHash)) {
       const attempts = pending.attempts + 1;
-      await prisma.passwordReset.update({
-        where: { id: pending.id },
+      // Urinishlar shu kod bilan yaratilgan barcha yozuvlarda birga hisoblanadi
+      await systemPrisma.passwordReset.updateMany({
+        where: { codeHash: pending.codeHash, usedAt: null },
         data: { attempts, ...(attempts >= MAX_CODE_ATTEMPTS ? { usedAt: new Date() } : {}) },
       });
       const left = MAX_CODE_ATTEMPTS - attempts;
@@ -48,17 +50,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: user.id },
+    const resets = await systemPrisma.passwordReset.findMany({
+      where: { codeHash: pending.codeHash, usedAt: null, userId: { in: users.map((u) => u.id) } },
+      select: { id: true, userId: true },
+    });
+    const userIds = [...new Set(resets.map((r) => r.userId))];
+    const hashed = await hashPassword(newPassword);
+    await systemPrisma.$transaction([
+      systemPrisma.user.updateMany({
+        where: { id: { in: userIds } },
         // Parol tiklanganda boshqa qurilmalardagi eski sessiyalar ham yopiladi
-        data: { password: await hashPassword(newPassword), sessionVersion: { increment: 1 } },
+        data: { password: hashed, sessionVersion: { increment: 1 } },
       }),
-      prisma.passwordReset.update({ where: { id: pending.id }, data: { usedAt: new Date() } }),
+      systemPrisma.passwordReset.updateMany({ where: { id: { in: resets.map((r) => r.id) } }, data: { usedAt: new Date() } }),
     ]);
     resetLimit(`login:phone:${phone}`);
-    await revokeUserSessions(user.id, "password", user.id);
-    await audit(user.id, "PASSWORD_RESET", "User", user.id, { newValue: { via: "sms" } });
+    for (const id of userIds) {
+      await revokeUserSessions(id, "password", id);
+      await audit(id, "PASSWORD_RESET", "User", id, { newValue: { via: "sms", accounts: userIds.length } });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { prisma, systemPrisma } from "@/lib/db";
+import { DEFAULT_CENTER_ID } from "@/lib/tenant";
 
 // Oddiy IP bo'yicha cheklov (bitta server instansiyasi uchun yetarli)
 const WINDOW_MS = 60 * 60 * 1000;
@@ -46,14 +47,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Ariza tanlangan o‘quv markaziga tushadi (eski ilova versiyalari — asosiy markazga)
+    const center = await systemPrisma.center.findFirst({
+      where: {
+        status: "ACTIVE",
+        ...(typeof body.center_id === "string" && body.center_id
+          ? { id: body.center_id }
+          : typeof body.center_code === "string" && body.center_code
+            ? { code: body.center_code.trim().toUpperCase() }
+            : { id: DEFAULT_CENTER_ID }),
+      },
+      select: { id: true },
+    });
+    if (!center) return NextResponse.json({ error: "O‘quv markazi topilmadi" }, { status: 404 });
+
     // Bir kun ichida takroriy ariza — yangisini yaratmaymiz
     const existing = await prisma.lead.findFirst({
-      where: { phone, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+      where: { centerId: center.id, phone, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
       select: { id: true },
     });
     if (!existing) {
       await prisma.lead.create({
         data: {
+          centerId: center.id,
           name,
           phone,
           source: "OTHER",

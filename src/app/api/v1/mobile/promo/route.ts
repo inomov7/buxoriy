@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   hit(key, 15 * 60 * 1000);
   const body = await req.json().catch(() => ({}));
   const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
-  const promo = code ? await prisma.promoCode.findUnique({ where: { code } }) : null;
+  const promo = code ? await prisma.promoCode.findFirst({ where: { code } }) : null;
   if (!promo || !promo.active || (promo.validUntil && promo.validUntil < new Date())) {
     return NextResponse.json({ error: "Promokod topilmadi yoki muddati tugagan" }, { status: 404 });
   }

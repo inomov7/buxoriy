@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Building, CheckCircle2, DoorOpen, ExternalLink, Loader2, Save, ShieldCheck } from "lucide-react";
+import { OwnerExtraSettings } from "@/components/settings/owner-extra-settings";
 
 interface CenterSettings {
   centerName: string;
@@ -163,6 +164,8 @@ export default function SettingsPage() {
           </button>
         </form>
       )}
+
+      <OwnerExtraSettings />
     </div>
   );
 }

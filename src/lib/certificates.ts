@@ -18,10 +18,10 @@ export function verifyUrl(req: NextRequest, number: string) {
 export async function certificatePdfResponse(req: NextRequest, id: string) {
   const cert = await prisma.certificate.findUnique({
     where: { id },
-    include: { student: { select: { user: { select: { firstName: true, lastName: true } } } } },
+    include: { student: { select: { user: { select: { firstName: true, lastName: true, centerId: true } } } } },
   });
   if (!cert) return NextResponse.json({ error: "Sertifikat topilmadi" }, { status: 404 });
-  const { centerName } = await getCenterSettings();
+  const { centerName } = await getCenterSettings(cert.student.user.centerId);
   const bytes = await certificatePdf({
     number: cert.number,
     studentName: `${cert.student.user.firstName} ${cert.student.user.lastName}`,

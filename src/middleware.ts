@@ -5,6 +5,7 @@ import { verifyToken } from "@/lib/jwt";
 const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/"];
 
 const ROLE_PATHS: Record<string, string> = {
+  CREATOR: "/creator",
   OWNER: "/owner",
   CALL_CENTER: "/call-center",
   TEACHER: "/teacher",
@@ -78,7 +79,7 @@ export async function middleware(request: NextRequest) {
   const allowedPath = ROLE_PATHS[payload.role];
 
   if (!allowedPath) {
-    if (pathname.startsWith("/owner") || pathname.startsWith("/call-center") || pathname.startsWith("/teacher")) {
+    if (pathname.startsWith("/owner") || pathname.startsWith("/call-center") || pathname.startsWith("/teacher") || pathname.startsWith("/creator")) {
       return NextResponse.redirect(new URL("/login?error=unauthorized_role", request.url));
     }
   } else if (!pathname.startsWith(allowedPath)) {

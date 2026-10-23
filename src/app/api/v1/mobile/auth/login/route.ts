@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { verifyPassword, createToken } from "@/lib/auth";
+import { systemPrisma } from "@/lib/db";
+import { createToken } from "@/lib/auth";
+import { lookupLogin, LOGIN_MESSAGES } from "@/lib/login-accounts";
 import { loginBlocked, loginFailed, loginSucceeded } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
 import { openSession, SessionLimitError } from "@/lib/sessions";
@@ -36,60 +37,33 @@ export async function POST(req: NextRequest) {
     const rawTrimmed = rawPhone.trim();
     const phoneNoPlus = cleanPhone.replace("+", "");
 
-    // Find user in DB with flexible phone formats
-    const user = await prisma.user.findFirst({
-      where: {
-        isActive: true,
-        role: "STUDENT",
-        OR: [
-          { phone: cleanPhone },
-          { phone: phoneNoPlus },
-          { phone: rawTrimmed },
-        ],
-      },
-      include: {
-        student: {
-          include: {
-            groupStudents: {
-              where: { isActive: true },
-              include: { group: true },
-            },
-          },
-        },
-      },
+    // O‘quvchi bir nechta markazda o‘qishi mumkin — raqam va parol mos hisoblardan markaz tanlanadi
+    const found = await lookupLogin({
+      phones: [cleanPhone, phoneNoPlus, rawTrimmed],
+      password,
+      // Ota-ona ham shu ilovadan kiradi (farzandlari kabineti)
+      roles: ["STUDENT", "PARENT"],
+      centerId: typeof body.center_id === "string" ? body.center_id : null,
     });
-
-    if (!user) {
+    if (found.kind === "invalid") {
       loginFailed(req, cleanPhone);
-      return NextResponse.json(
-        { error: "Telefon raqam yoki parol noto'g'ri" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: LOGIN_MESSAGES.invalid }, { status: 401 });
     }
-
-    // Verify password
-    const isPasswordValid = await verifyPassword(password, user.password);
-    if (!isPasswordValid) {
-      loginFailed(req, cleanPhone);
-      return NextResponse.json(
-        { error: "Telefon raqam yoki parol noto'g'ri" },
-        { status: 401 }
-      );
+    if (found.kind === "blocked" || found.kind === "suspended") {
+      return NextResponse.json({ error: LOGIN_MESSAGES[found.kind] }, { status: 403 });
     }
+    if (found.kind === "choose") {
+      // Token berilmaydi: ilova markazni tanlatib, center_id bilan qayta yuboradi
+      return NextResponse.json({ need_center: true, centers: found.centers });
+    }
+    const user = found.user;
 
+    const isParent = user.role === "PARENT";
     // Ensure student record exists
-    let student = user.student;
-    if (!student) {
-      student = await prisma.student.create({
-        data: { userId: user.id },
-        include: {
-          groupStudents: {
-            where: { isActive: true },
-            include: { group: true },
-          },
-        },
-      });
-    }
+    const student = isParent
+      ? null
+      : ((await systemPrisma.student.findUnique({ where: { userId: user.id } })) ??
+        (await systemPrisma.student.create({ data: { userId: user.id } })));
 
     // Har bir telefon — alohida sessiya (chegara to'lgan bo'lsa siyosatga ko'ra)
     let sid: string;
@@ -103,10 +77,10 @@ export async function POST(req: NextRequest) {
     }
 
     loginSucceeded(cleanPhone);
-    await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: "STUDENT", channel: "mobile" } });
+    await audit(user.id, "LOGIN", "User", user.id, { newValue: { role: user.role, channel: "mobile" } });
 
     // Update lastLoginAt
-    await prisma.user.update({
+    await systemPrisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
@@ -115,23 +89,25 @@ export async function POST(req: NextRequest) {
     const token = await createToken({
       userId: user.id,
       phone: user.phone,
-      role: "student",
+      role: isParent ? "parent" : "student",
       firstName: user.firstName,
       lastName: user.lastName,
       sv: user.sessionVersion,
       sid,
+      centerId: user.centerId,
     });
 
     // Response matching Flutter User model
     const userResponse = {
-      id: student.id,
+      id: student?.id ?? user.id,
       first_name: user.firstName,
       last_name: user.lastName,
       phone: user.phone,
       avatar_url: user.avatar,
-      role: "student",
+      role: isParent ? "parent" : "student",
       is_approved: true,
       created_at: user.createdAt.toISOString(),
+      center: found.center,
     };
 
     return NextResponse.json({

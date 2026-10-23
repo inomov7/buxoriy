@@ -1,4 +1,4 @@
-import { requirePanelSession } from "@/lib/panel-session";
+import { requirePanelSession, panelBrand } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
 
 export default async function CallCenterLayout({
@@ -7,11 +7,17 @@ export default async function CallCenterLayout({
   children: React.ReactNode;
 }) {
   const session = await requirePanelSession("CALL_CENTER");
+  const brand = await panelBrand();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[hsl(var(--background))]">
+    <div
+      className="flex h-screen overflow-hidden bg-[hsl(var(--background))]"
+      style={brand.primary ? ({ "--primary": brand.primary, "--ring": brand.primary, "--brand-accent": brand.primary } as React.CSSProperties) : undefined}
+    >
       <Sidebar
         role="CALL_CENTER"
+        centerName={brand.name}
+        logoUrl={brand.logoUrl}
         userName={`${session.firstName} ${session.lastName}`}
         userRole={session.role}
       />

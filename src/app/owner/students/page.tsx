@@ -21,12 +21,14 @@ import {
   ShieldCheck,
   UserPlus,
   KeyRound,
-  Smartphone
+  Smartphone,
+  FileSpreadsheet,
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
 import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
 import { generatePasswords } from "@/lib/passwords";
 import { StudentAccountModal } from "@/components/students/student-account-modal";
+import { StudentImportModal } from "@/components/students/student-import-modal";
 
 interface StudentData {
   id: string;
@@ -52,6 +54,7 @@ export default function StudentsPage() {
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [accountStudentId, setAccountStudentId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Form state
   const [newFullName, setNewFullName] = useState("");
@@ -210,6 +213,14 @@ export default function StudentsPage() {
           </p>
         </div>
 
+        <div className="flex gap-2">
+        <button
+          onClick={() => setImportOpen(true)}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(var(--border))] text-sm font-semibold text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] cursor-pointer w-fit"
+        >
+          <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+          Excel’dan import
+        </button>
         <button
           onClick={() => openAddModal()}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-95 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer w-fit"
@@ -217,7 +228,9 @@ export default function StudentsPage() {
           <Plus className="w-4 h-4" />
           O&apos;quvchi qo&apos;shish
         </button>
+        </div>
       </div>
+      {importOpen && <StudentImportModal onClose={() => setImportOpen(false)} onDone={() => fetchStudents()} />}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

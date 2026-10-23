@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { verifyToken, type JWTPayload } from "@/lib/jwt";
 import { isSessionActive } from "@/lib/sessions";
+import { currentCenterId, isCenterActive } from "@/lib/tenant";
 
 export { createToken, verifyToken } from "@/lib/jwt";
 export type { JWTPayload } from "@/lib/jwt";
@@ -9,7 +10,10 @@ export type { JWTPayload } from "@/lib/jwt";
 async function resolve(token: string): Promise<JWTPayload | null> {
   const payload = await verifyToken(token);
   if (!payload) return null;
-  return (await isSessionActive(payload)) ? payload : null;
+  if (!(await isSessionActive(payload))) return null;
+  // Creator to‘xtatgan markazning barcha loginlari (eski tokenlar ham) ishlamaydi
+  const centerId = payload.role === "CREATOR" ? null : payload.centerId ?? (await currentCenterId());
+  return (await isCenterActive(centerId)) ? payload : null;
 }
 
 export async function getSession(): Promise<JWTPayload | null> {

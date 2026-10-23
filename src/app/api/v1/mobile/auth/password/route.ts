@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getMobileStudent } from "@/lib/mobile-auth";
+import { getMobileAccount } from "@/lib/mobile-auth";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import { passwordProblem } from "@/lib/passwords";
 import { audit } from "@/lib/audit";
@@ -8,8 +8,8 @@ import { audit } from "@/lib/audit";
 /** O'quvchi o'z parolini almashtiradi (joriy parolni tasdiqlash bilan). */
 export async function POST(req: NextRequest) {
   try {
-    const student = await getMobileStudent(req);
-    if (!student) {
+    const account = await getMobileAccount(req);
+    if (!account) {
       return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
     }
 
@@ -22,17 +22,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: weak }, { status: 400 });
     }
 
-    const valid = await verifyPassword(current, student.user.password);
+    const valid = await verifyPassword(current, account.user.password);
     if (!valid) {
       return NextResponse.json({ error: "Joriy parol noto'g'ri" }, { status: 400 });
     }
 
     await prisma.user.update({
-      where: { id: student.user.id },
+      where: { id: account.user.id },
       data: { password: await hashPassword(next) },
     });
 
-    await audit(student.user.id, "PASSWORD_CHANGE", "User", student.user.id);
+    await audit(account.user.id, "PASSWORD_CHANGE", "User", account.user.id);
 
     return NextResponse.json({ success: true });
   } catch (error) {

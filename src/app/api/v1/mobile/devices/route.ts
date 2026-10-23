@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getMobileStudent } from "@/lib/mobile-auth";
+import { getMobileAccount } from "@/lib/mobile-auth";
 
 /** Push uchun qurilma tokenini saqlash (login'dan keyin ilova chaqiradi). */
 export async function POST(req: NextRequest) {
-  const student = await getMobileStudent(req);
-  if (!student) return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
+  const account = await getMobileAccount(req);
+  if (!account) return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
 
   const body = await req.json().catch(() => ({}));
   const token = typeof body.token === "string" ? body.token.trim() : "";
@@ -17,19 +17,19 @@ export async function POST(req: NextRequest) {
   // Bir qurilma — bitta egasi: boshqa hisobdan kirilgan bo'lsa, token ko'chadi
   await prisma.deviceToken.upsert({
     where: { token },
-    update: { userId: student.userId, platform },
-    create: { token, platform, userId: student.userId },
+    update: { userId: account.userId, platform },
+    create: { token, platform, userId: account.userId },
   });
   return NextResponse.json({ success: true });
 }
 
 /** Chiqishda token o'chiriladi — push boshqa odamga bormasin. */
 export async function DELETE(req: NextRequest) {
-  const student = await getMobileStudent(req);
-  if (!student) return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
+  const account = await getMobileAccount(req);
+  if (!account) return NextResponse.json({ error: "Avtorizatsiyadan o'tilmagan" }, { status: 401 });
   const body = await req.json().catch(() => ({}));
   if (typeof body.token === "string") {
-    await prisma.deviceToken.deleteMany({ where: { token: body.token, userId: student.userId } });
+    await prisma.deviceToken.deleteMany({ where: { token: body.token, userId: account.userId } });
   }
   return NextResponse.json({ success: true });
 }

@@ -17,6 +17,7 @@ import {
   History,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/shared/confirm-modal";
+import { ParentAccess } from "@/components/students/parent-access";
 
 interface Account {
   id: string;
@@ -475,6 +476,8 @@ export function StudentAccountModal({
                 </ul>
               </div>
             )}
+
+            <ParentAccess studentId={studentId} />
 
             <p className="flex items-start gap-1.5 text-[11px] text-[hsl(var(--muted-foreground))]">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-px" />

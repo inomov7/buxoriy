@@ -15,6 +15,7 @@ export async function GET() {
         teacher: { include: { user: true } },
         students: { where: { isActive: true } },
         schedules: true,
+        branch: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -45,6 +46,8 @@ export async function GET() {
         maxStudents: g.maxStudents || 20,
         status: g.status,
         startDate: g.startDate.toLocaleDateString("ru-RU"),
+        branchId: g.branch?.id ?? null,
+        branchName: g.branch?.name ?? null,
       };
     });
 
@@ -63,6 +66,11 @@ export async function POST(req: NextRequest) {
     }
     const body = await req.json();
     const { name, courseId, teacherId, room, maxStudents, startDate } = body;
+    // Filial — faqat shu markaznikidan (markaz filtri avtomatik)
+    const branch =
+      typeof body.branchId === "string" && body.branchId
+        ? await prisma.branch.findFirst({ where: { id: body.branchId, isActive: true }, select: { id: true } })
+        : null;
     let finalCourseId = courseId;
     if (!finalCourseId) {
       const c = await prisma.course.findFirst();
@@ -86,6 +94,7 @@ export async function POST(req: NextRequest) {
         teacherId: finalTeacherId,
         room: room || "101-xona",
         maxStudents: Number(maxStudents) || 16,
+        branchId: branch?.id ?? null,
         startDate: startDate ? new Date(startDate) : new Date(),
         status: "ACTIVE",
       },

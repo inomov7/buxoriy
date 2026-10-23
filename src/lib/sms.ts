@@ -63,7 +63,7 @@ async function sendViaEskiz(phone: string, message: string, retry = true): Promi
 export async function sendSms(
   rawPhone: string,
   message: string,
-  opts: { purpose: string; sentById?: string | null }
+  opts: { purpose: string; sentById?: string | null; centerId?: string | null }
 ): Promise<SmsResult> {
   const phone = normalizeUzPhone(rawPhone);
   let result: SmsResult;
@@ -92,6 +92,8 @@ export async function sendSms(
         provider: isSmsConfigured() ? "eskiz" : null,
         error: result.error,
         sentById: opts.sentById ?? null,
+        // Cron (markaz tokenisiz) yuborganda — qaysi markazniki ekani aniq ko‘rsatiladi
+        ...(opts.centerId ? { centerId: opts.centerId } : {}),
       },
     });
   } catch (e) {

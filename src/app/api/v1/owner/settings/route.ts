@@ -17,9 +17,13 @@ export async function PUT(req: NextRequest) {
   if (error) return error;
 
   const body = await req.json().catch(() => ({}));
-  const data: Record<string, string | number> = {};
+  const data: Record<string, string | number | boolean> = {};
   for (const f of TEXT_FIELDS) {
     if (typeof body[f] === "string") data[f] = body[f].trim().slice(0, 200);
+  }
+  // Avtomatik eslatmalar kanallari
+  for (const f of ["smsReminders", "telegramReminders", "debtReminders", "parentMonthlyReport"] as const) {
+    if (typeof body[f] === "boolean") data[f] = body[f];
   }
   if (data.centerName === "") {
     return NextResponse.json({ error: "Markaz nomi bo'sh bo'lishi mumkin emas" }, { status: 400 });
@@ -36,7 +40,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const before = await getCenterSettings();
-  const updated = await prisma.centerSettings.update({ where: { id: "default" }, data });
+  const updated = await prisma.centerSettings.update({ where: { id: before.id }, data });
   await audit(session.userId, "SETTINGS_UPDATE", "CenterSettings", "default", {
     oldValue: before,
     newValue: data,
