@@ -137,9 +137,40 @@ async function userByExtension(centerId: string, ext: string | null | undefined)
 
 const STATUS_RANK = { RINGING: 0, ANSWERED: 1, MISSED: 2, COMPLETED: 3 } as const;
 
+// ATS bir qo‘ng‘iroq hodisalarini deyarli bir vaqtda yuboradi (start, user_start...) — bir raqam bo‘yicha
+// hodisalar navbat bilan qayta ishlanadi, aks holda qator va lead ikki marta yaratilishi mumkin.
+const queues = new Map<string, Promise<unknown>>();
+
+async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = queues.get(key) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(fn);
+  queues.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (queues.get(key) === run) queues.delete(key);
+  }
+}
+
+const isUniqueViolation = (e: unknown) => typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
+
 /** Hodisani jurnalga qo‘llaydi. Ichki (xodim↔xodim) qo‘ng‘iroqlar yozilmaydi. */
 export async function applyCallEvent(centerId: string, ev: CallEvent): Promise<PhoneCall | null> {
   if (ev.direction === "INTERNAL") return null;
+  const clientPhone = normalizeCallerPhone(ev.direction === "INBOUND" ? ev.caller : ev.callee);
+  if (!clientPhone) return null;
+  return serialized(`${centerId}:${clientPhone}`, async () => {
+    try {
+      return await applyCallEventNow(centerId, ev);
+    } catch (e) {
+      // Bir nechta server nusxasi bir vaqtda yaratmoqchi bo‘lsa — qator allaqachon bor, yangilash sifatida qayta
+      if (isUniqueViolation(e)) return applyCallEventNow(centerId, ev);
+      throw e;
+    }
+  });
+}
+
+async function applyCallEventNow(centerId: string, ev: CallEvent): Promise<PhoneCall | null> {
   const clientRaw = ev.direction === "INBOUND" ? ev.caller : ev.callee;
   const extRaw = ev.direction === "INBOUND" ? (ev.answeredBy ?? ev.callee) : ev.caller;
   const clientPhone = normalizeCallerPhone(clientRaw);
