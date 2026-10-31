@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { quoteFor } from "@/lib/pricing";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { authorize } from "@/lib/api-auth";
@@ -61,13 +62,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "O'quvchi va kursni tanlang" }, { status: 400 });
     }
 
+    // Tarif tanlansa — muddat tarifdan, summa (kiritilmagan bo‘lsa) tarif va chegirmalar bo‘yicha hisoblanadi
+    const tariffId = typeof body.tariffId === "string" && body.tariffId ? body.tariffId : null;
+    const quote = await quoteFor(body.studentId, body.courseId, { tariffId, months: Number(body.months) || 1 });
+    if (tariffId && !quote) return NextResponse.json({ error: "Tarif topilmadi yoki o‘chirilgan" }, { status: 400 });
+    const userNote = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+    const priceNote = quote
+      ? [quote.tariffName && `Tarif: ${quote.tariffName}`, quote.discountPercent && `chegirma ${quote.discountPercent}%`].filter(Boolean).join(", ")
+      : "";
     const { payment, subscription, student, course } = await recordPayment({
       studentId: body.studentId,
       courseId: body.courseId,
-      amount: body.amount,
+      amount: body.amount !== undefined && body.amount !== "" && body.amount !== null ? body.amount : quote?.total,
       method: String(body.method || "CASH"),
-      months: Number(body.months) || 1,
-      note: typeof body.note === "string" ? body.note : null,
+      months: quote?.months ?? (Number(body.months) || 1),
+      note: [userNote, priceNote].filter(Boolean).join(" · ") || null,
     });
 
     await audit(session.userId, "PAYMENT_CREATE", "Payment", payment.id, {

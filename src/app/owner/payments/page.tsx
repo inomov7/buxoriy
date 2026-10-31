@@ -31,11 +31,18 @@ interface PaymentData {
 }
 
 interface PaymentOptions {
-  courses: { id: string; name: string; price: number; subscriptionDays: number }[];
+  courses: {
+    id: string;
+    name: string;
+    price: number;
+    subscriptionDays: number;
+    tariffs?: { id: string; name: string; months: number; price: number }[];
+  }[];
   students: {
     id: string;
     name: string;
     phone: string;
+    discountPercent?: number;
     groups: string[];
     courseIds: string[];
     subscriptions: { courseId: string; endDate: string }[];
@@ -56,6 +63,16 @@ export default function PaymentsPage() {
   const [studentId, setStudentId] = useState("");
   const [courseId, setCourseId] = useState("");
   const [months, setMonths] = useState(1);
+  const [tariffId, setTariffId] = useState("");
+  const [quote, setQuote] = useState<{
+    base: number;
+    total: number;
+    discount: number;
+    discountPercent: number;
+    personalPercent: number;
+    siblingPercent: number;
+    months: number;
+  } | null>(null);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentData["method"]>("CASH");
   const [isSaving, setIsSaving] = useState(false);
@@ -65,12 +82,32 @@ export default function PaymentsPage() {
   const studentCourses =
     options?.courses.filter((c) => !selectedStudent?.courseIds.length || selectedStudent.courseIds.includes(c.id)) ?? [];
   const selectedCourse = options?.courses.find((c) => c.id === courseId) ?? null;
+  const courseTariffs = selectedCourse?.tariffs ?? [];
+  const effectiveMonths = quote?.months ?? months;
+
+  // Narx serverda hisoblanadi: tarif yoki oylik narx × oy, shaxsiy va oilaviy chegirma bilan
+  useEffect(() => {
+    if (!studentId || !courseId) return;
+    const params = new URLSearchParams({ studentId, courseId, ...(tariffId ? { tariffId } : { months: String(months) }) });
+    let cancelled = false;
+    fetch(`/api/v1/owner/payments/quote?${params}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((q) => {
+        if (cancelled || !q) return;
+        setQuote(q);
+        setAmount(String(q.total));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, courseId, tariffId, months]);
   const currentSub = selectedStudent?.subscriptions.find((x) => x.courseId === courseId);
   const previewUntil = (() => {
     if (!selectedCourse) return null;
     const now = openedAt;
     const base = currentSub && new Date(currentSub.endDate).getTime() > now ? new Date(currentSub.endDate).getTime() : now;
-    return new Date(base + months * selectedCourse.subscriptionDays * 86400000);
+    return new Date(base + effectiveMonths * selectedCourse.subscriptionDays * 86400000);
   })();
   const studentMatches = (options?.students ?? []).filter((s) => {
     const q = studentQuery.trim().toLowerCase();
@@ -84,6 +121,8 @@ export default function PaymentsPage() {
     setStudentId("");
     setCourseId("");
     setMonths(1);
+    setTariffId("");
+    setQuote(null);
     setAmount("");
     if (!options) {
       fetch("/api/v1/owner/payments/options")
@@ -160,7 +199,8 @@ export default function PaymentsPage() {
         body: JSON.stringify({
           studentId,
           courseId,
-          months,
+          months: effectiveMonths,
+          tariffId: tariffId || undefined,
           amount: parseInt(amount) || 0,
           method,
         }),
@@ -423,6 +463,7 @@ export default function PaymentsPage() {
                     disabled={!selectedStudent}
                     onChange={(e) => {
                       setCourseId(e.target.value);
+                      setTariffId("");
                       const c = options?.courses.find((x) => x.id === e.target.value);
                       if (c) setAmount(String(c.price * months));
                     }}
@@ -441,7 +482,8 @@ export default function PaymentsPage() {
                 <div>
                   <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Oy</label>
                   <select
-                    value={months}
+                    value={effectiveMonths}
+                    disabled={!!tariffId}
                     onChange={(e) => {
                       const m = Number(e.target.value);
                       setMonths(m);
@@ -458,6 +500,31 @@ export default function PaymentsPage() {
                 </div>
               </div>
 
+              {courseTariffs.length > 0 && (
+                <div>
+                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Tarif</label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTariffId("")}
+                      className={`h-9 px-3 rounded-xl border text-sm ${!tariffId ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 font-medium" : "border-[hsl(var(--border))]"}`}
+                    >
+                      Oylik narx × oy
+                    </button>
+                    {courseTariffs.map((t) => (
+                      <button
+                        type="button"
+                        key={t.id}
+                        onClick={() => setTariffId(t.id)}
+                        className={`h-9 px-3 rounded-xl border text-sm ${tariffId === t.id ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 font-medium" : "border-[hsl(var(--border))]"}`}
+                      >
+                        {t.name} · {t.price.toLocaleString("ru-RU")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
                   To&apos;lov summasi (so&apos;m)
@@ -470,6 +537,17 @@ export default function PaymentsPage() {
                   onChange={(e) => setAmount(e.target.value)}
                   className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none font-mono"
                 />
+                {quote && quote.discount > 0 && (
+                  <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
+                    Narx {quote.base.toLocaleString("ru-RU")} − chegirma {quote.discountPercent}%
+                    {quote.personalPercent > 0 && quote.siblingPercent > 0
+                      ? ` (shaxsiy ${quote.personalPercent}% + oilaviy ${quote.siblingPercent}%)`
+                      : quote.siblingPercent > 0
+                        ? " (oilaviy)"
+                        : " (shaxsiy)"}{" "}
+                    = <b className="text-[hsl(var(--foreground))]">{quote.total.toLocaleString("ru-RU")} so&apos;m</b>
+                  </p>
+                )}
               </div>
 
               <div>

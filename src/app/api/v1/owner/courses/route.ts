@@ -18,6 +18,7 @@ export async function GET() {
             students: { where: { isActive: true } },
           },
         },
+        tariffs: { orderBy: { sortOrder: "asc" } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -38,6 +39,7 @@ export async function GET() {
         activeGroups,
         totalStudents,
         isActive: c.isActive,
+        tariffs: c.tariffs.map((t) => ({ id: t.id, name: t.name, months: t.months, price: t.price, isActive: t.isActive })),
       };
     });
 

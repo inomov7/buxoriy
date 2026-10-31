@@ -31,6 +31,13 @@ export async function PUT(req: NextRequest) {
   if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.email))) {
     return NextResponse.json({ error: "Email noto'g'ri" }, { status: 400 });
   }
+  if (body.siblingDiscountPercent !== undefined) {
+    const pct = Number(body.siblingDiscountPercent);
+    if (!Number.isInteger(pct) || pct < 0 || pct > 50) {
+      return NextResponse.json({ error: "Oilaviy chegirma 0–50% oralig‘ida" }, { status: 400 });
+    }
+    data.siblingDiscountPercent = pct;
+  }
   if (body.defaultSubscriptionDays !== undefined) {
     const days = Number(body.defaultSubscriptionDays);
     if (!Number.isInteger(days) || days < 1 || days > 365) {

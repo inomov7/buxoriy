@@ -1,4 +1,5 @@
 import { requirePanelSession, panelBrand } from "@/lib/panel-session";
+import { staffAccess } from "@/lib/permissions";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TelephonyBridge } from "@/components/telephony/telephony-bridge";
 import { Softphone } from "@/components/telephony/softphone";
@@ -10,6 +11,7 @@ export default async function OwnerLayout({
 }) {
   const session = await requirePanelSession("OWNER");
   const brand = await panelBrand();
+  const access = await staffAccess(session.userId);
 
   return (
     <div
@@ -20,6 +22,8 @@ export default async function OwnerLayout({
         role="OWNER"
         centerName={brand.name}
         logoUrl={brand.logoUrl}
+        permissions={access.perms ? [...access.perms] : null}
+        roleName={access.roleName}
         userName={`${session.firstName} ${session.lastName}`}
         userRole={session.role}
       />

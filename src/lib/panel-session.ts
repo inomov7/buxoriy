@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSessionRaw, requestTarget } from "@/lib/auth";
+import { pageAllowed, staffAccess } from "@/lib/permissions";
 import { getCenterSettings } from "@/lib/center";
 import { systemPrisma } from "@/lib/db";
 import { currentCenterId } from "@/lib/tenant";
@@ -12,12 +13,20 @@ import { hexToHslTriplet } from "@/lib/brand";
  * aks holda middleware /login'dan yana panelga qaytarib yuboradi.
  */
 export async function requirePanelSession(role: "CREATOR" | "OWNER" | "TEACHER" | "CALL_CENTER") {
-  const session = await getSession();
+  const session = await getSessionRaw();
   if (!session) {
     const hasCookie = (await cookies()).has("auth-token");
     redirect(hasCookie ? "/api/v1/auth/logout?reason=session_ended" : "/login");
   }
   if (session.role !== role) redirect("/login");
+  // Rolida ruxsat bo‘lmagan sahifa — panel bosh sahifasiga
+  if (role === "OWNER" || role === "CALL_CENTER") {
+    const target = await requestTarget();
+    const home = role === "OWNER" ? "/owner" : "/call-center";
+    if (target && target.path !== home && !pageAllowed(await staffAccess(session.userId), target.path)) {
+      redirect(`${home}?denied=1`);
+    }
+  }
   return session;
 }
 

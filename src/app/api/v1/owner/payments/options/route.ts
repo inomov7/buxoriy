@@ -12,6 +12,7 @@ export async function GET() {
       where: { user: { isActive: true } },
       select: {
         id: true,
+        discountPercent: true,
         user: { select: { firstName: true, lastName: true, phone: true } },
         groupStudents: {
           where: { isActive: true },
@@ -27,7 +28,13 @@ export async function GET() {
     }),
     prisma.course.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, price: true, subscriptionDays: true },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        subscriptionDays: true,
+        tariffs: { where: { isActive: true }, select: { id: true, name: true, months: true, price: true }, orderBy: { sortOrder: "asc" } },
+      },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -38,6 +45,7 @@ export async function GET() {
       id: s.id,
       name: `${s.user.firstName} ${s.user.lastName}`,
       phone: s.user.phone,
+      discountPercent: s.discountPercent,
       groups: s.groupStudents.map((g) => g.group.name),
       courseIds: [...new Set(s.groupStudents.map((g) => g.group.courseId))],
       subscriptions: s.subscriptions.map((x) => ({ courseId: x.courseId, endDate: x.endDate.toISOString() })),

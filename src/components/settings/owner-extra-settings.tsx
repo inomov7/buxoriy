@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet, PhoneCall, Copy, Unplug } from "lucide-react";
+import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet, PhoneCall, Copy, Unplug, Percent } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStableToast, api, errText, fmtDate, Panel, Pill, Progress, btnPrimary, btnGhost, inputCls } from "@/components/growth/common";
 
@@ -16,6 +16,7 @@ export function OwnerExtraSettings() {
       <BillingCard />
       <SecurityCard />
       <RemindersCard />
+      <DiscountsCard />
       <ExportCard />
       <TelephonyCard />
     </div>
@@ -162,6 +163,7 @@ function BillingCard() {
         </div>
         <Progress value={b.maxStudents ? b.students / b.maxStudents : 0} />
       </div>
+      <PlanChanger />
       <ul className="mt-4 divide-y divide-[hsl(var(--border))]">
         {b.invoices.length === 0 && <li className="py-2 text-sm text-[hsl(var(--muted-foreground))]">Hisob-fakturalar yo‘q</li>}
         {b.invoices.map((i) => (
@@ -597,6 +599,174 @@ function TelephonyCard() {
           </div>
         )}
       </Panel>
+    </div>
+  );
+}
+
+/** Oilaviy chegirma: bir ota-ona raqamiga bog‘langan 2+ faol o‘quvchi bo‘lsa, har biriga avtomatik. */
+function DiscountsCard() {
+  const toast = useStableToast();
+  const [value, setValue] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<{ siblingDiscountPercent: number }>("/api/v1/owner/settings")
+      .then((s) => setValue(String(s.siblingDiscountPercent ?? 0)))
+      .catch((e) => toast.error(errText(e)));
+  }, [toast]);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/v1/owner/settings", { method: "PUT", json: { siblingDiscountPercent: Number(value) || 0 } });
+      toast.success("Chegirma saqlandi");
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="Chegirmalar" icon={<Percent className="w-4 h-4 text-amber-500" />}>
+      {value === null ? (
+        <Loader2 className="w-5 h-5 animate-spin" />
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-[hsl(var(--muted-foreground))]">
+            <b>Oilaviy chegirma</b> — bir ota-ona telefoniga bog‘langan ikki va undan ko‘p faol o‘quvchi bo‘lsa, to‘lovda har biriga avtomatik qo‘llanadi.
+            Shaxsiy chegirma o‘quvchi kartochkasida beriladi; ikkalasi qo‘shiladi (ko‘pi bilan 90%).
+          </p>
+          <div className="flex items-center gap-2">
+            <input value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, "").slice(0, 2))} className={cn(inputCls, "w-20")} aria-label="Oilaviy chegirma foizi" />
+            <span className="text-sm">%</span>
+            <button onClick={save} disabled={busy} className={btnPrimary}>
+              {busy && <Loader2 className="w-4 h-4 animate-spin" />} Saqlash
+            </button>
+          </div>
+          <p className="text-xs text-[hsl(var(--muted-foreground))]">Kurslar bo‘yicha tariflar (3, 6, 12 oylik) — Kurslar sahifasida, har bir kurs kartochkasidan.</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+interface PlanInfo {
+  current: string;
+  students: number;
+  plans: { id: string; label: string; maxStudents: number; monthlyPrice: number }[];
+  requests: { id: string; fromPlan: string; toPlan: string; status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"; note: string | null; answer: string | null; createdAt: string }[];
+}
+
+/** Tarifni oshirish/tushirish: so‘rov Creator’ga boradi, tasdiqlangach yangi narx va chegara kuchga kiradi. */
+function PlanChanger() {
+  const toast = useStableToast();
+  const [info, setInfo] = useState<PlanInfo | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setInfo(await api<PlanInfo>("/api/v1/owner/plan"));
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  }, [toast]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!info) return null;
+  const pending = info.requests.find((r) => r.status === "PENDING");
+  const last = info.requests.find((r) => r.status === "APPROVED" || r.status === "REJECTED");
+  const label = (id: string) => info.plans.find((p) => p.id === id)?.label ?? id;
+
+  const send = async () => {
+    if (!choice) return;
+    setBusy(true);
+    try {
+      await api("/api/v1/owner/plan", { method: "POST", json: { toPlan: choice, note } });
+      toast.success("So‘rov yuborildi — platforma tasdiqlagach tarif o‘zgaradi");
+      setChoice(null);
+      setNote("");
+      load();
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      await api("/api/v1/owner/plan", { method: "DELETE" });
+      toast.success("So‘rov bekor qilindi");
+      load();
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-5 pt-4 border-t border-[hsl(var(--border))]">
+      <p className="text-sm font-semibold mb-2">Tarifni o‘zgartirish</p>
+      {pending ? (
+        <div className="rounded-xl bg-amber-500/10 p-3 text-sm flex items-center justify-between gap-3">
+          <span>
+            «{label(pending.toPlan)}» tarifiga o‘tish so‘rovi ko‘rib chiqilmoqda ({fmtDate(pending.createdAt)})
+          </span>
+          <button onClick={cancel} disabled={busy} className={cn(btnGhost, "h-8")}>
+            Bekor qilish
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {info.plans.map((p) => {
+              const current = p.id === info.current;
+              const tooSmall = info.students > p.maxStudents;
+              return (
+                <button
+                  key={p.id}
+                  disabled={current || tooSmall}
+                  onClick={() => setChoice(choice === p.id ? null : p.id)}
+                  className={cn(
+                    "text-left rounded-xl border p-3 disabled:opacity-60",
+                    current ? "border-emerald-500 bg-emerald-500/5" : choice === p.id ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/5" : "border-[hsl(var(--border))]"
+                  )}
+                  title={tooSmall ? `Faol o‘quvchilar (${info.students}) bu tarif chegarasidan ko‘p` : undefined}
+                >
+                  <p className="font-semibold text-sm flex items-center justify-between">
+                    {p.label}
+                    {current && <span className="text-[10px] text-emerald-600">joriy</span>}
+                  </p>
+                  <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                    {som(p.monthlyPrice)}/oy · {p.maxStudents >= 100000 ? "cheksiz" : `${p.maxStudents} o‘quvchi`}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+          {choice && (
+            <div className="mt-3 space-y-2">
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Izoh (ixtiyoriy)" className={inputCls} />
+              <button onClick={send} disabled={busy} className={btnPrimary}>
+                {busy && <Loader2 className="w-4 h-4 animate-spin" />} «{label(choice)}» tarifiga o‘tishni so‘rash
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {last && !pending && (
+        <p className="text-xs text-[hsl(var(--muted-foreground))] mt-2">
+          Oxirgi so‘rov: «{label(last.toPlan)}» — {last.status === "APPROVED" ? "tasdiqlangan" : "rad etilgan"}
+          {last.answer ? ` (${last.answer})` : ""}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession, JWTPayload } from "@/lib/auth";
+import { getSessionRaw, sessionAllowed, JWTPayload } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isCenterActive } from "@/lib/tenant";
 
@@ -17,7 +17,7 @@ type AuthResult =
  *   if (error) return error;
  */
 export async function authorize(roles: StaffRole[]): Promise<AuthResult> {
-  const session = await getSession();
+  const session = await getSessionRaw();
   if (!session?.userId) {
     return {
       session: null,
@@ -45,6 +45,13 @@ export async function authorize(roles: StaffRole[]): Promise<AuthResult> {
     return {
       session: null,
       error: NextResponse.json({ error: "Ruxsat yo'q" }, { status: 403 }),
+    };
+  }
+  // Xodimning roli (menejer, kassir...) bu amalga ruxsat bermasa
+  if (!(await sessionAllowed(session))) {
+    return {
+      session: null,
+      error: NextResponse.json({ error: "Rolingizda bu amalga ruxsat yo‘q" }, { status: 403 }),
     };
   }
   return { session, error: null };

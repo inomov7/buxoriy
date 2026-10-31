@@ -14,6 +14,7 @@ import {
   Loader2
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
+import { CourseSettingsModal, type TariffRow } from "@/components/courses/course-settings-modal";
 import { useToast } from "@/components/shared/toast";
 
 interface CourseData {
@@ -27,6 +28,8 @@ interface CourseData {
   activeGroups: number;
   totalStudents: number;
   isActive: boolean;
+  subscriptionDays: number;
+  tariffs: TariffRow[];
 }
 
 export default function CoursesPage() {
@@ -35,6 +38,7 @@ export default function CoursesPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [settingsCourse, setSettingsCourse] = useState<CourseData | null>(null);
 
   // Form state
   const [name, setName] = useState("");
@@ -58,6 +62,8 @@ export default function CoursesPage() {
               description: c.description || "",
               price: c.price || 0,
               durationMonths: 6,
+              subscriptionDays: c.subscriptionDays ?? 30,
+              tariffs: Array.isArray(c.tariffs) ? c.tariffs : [],
               duration: c.duration || "6 oy",
               activeGroups: c.activeGroups ?? 0,
               totalStudents: c.totalStudents ?? 0,
@@ -189,9 +195,13 @@ export default function CoursesPage() {
                 <span className="text-xs px-2.5 py-1 rounded-lg bg-[hsl(var(--muted))] font-medium text-[hsl(var(--muted-foreground))]">
                   {course.subject}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
-                  Faol
-                </span>
+                {course.isActive ? (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
+                    Faol
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]">Arxiv</span>
+                )}
               </div>
 
               <h3 className="font-bold text-lg text-[hsl(var(--foreground))] mt-3">
@@ -222,10 +232,38 @@ export default function CoursesPage() {
                 <span>O&apos;quvchilar:</span>
                 <span className="font-bold text-[hsl(var(--foreground))]">{course.totalStudents} nafar</span>
               </div>
+              {course.tariffs.filter((t) => t.isActive).length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {course.tariffs
+                    .filter((t) => t.isActive)
+                    .map((t) => (
+                      <span key={t.id ?? t.name} className="px-2 py-0.5 rounded-full bg-[hsl(var(--muted))] text-[11px] text-[hsl(var(--foreground))]">
+                        {t.name}: {t.price.toLocaleString("ru-RU")}
+                      </span>
+                    ))}
+                </div>
+              )}
+              <button
+                onClick={() => setSettingsCourse(course)}
+                className="w-full mt-2 h-9 rounded-xl border border-[hsl(var(--border))] text-sm font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+              >
+                Tahrirlash va tariflar
+              </button>
             </div>
           </div>
         ))}
       </div>
+
+      {settingsCourse && (
+        <CourseSettingsModal
+          course={settingsCourse}
+          onClose={() => setSettingsCourse(null)}
+          onSaved={() => {
+            setSettingsCourse(null);
+            fetchCourses();
+          }}
+        />
+      )}
 
       {/* Modal - Add Course */}
       {isAddModalOpen && (

@@ -11,6 +11,17 @@ const ROLE_PATHS: Record<string, string> = {
   TEACHER: "/teacher",
 };
 
+/**
+ * So‘rov yo‘li va metodi server kodiga uzatiladi — rollar/ruxsatlar shu bo‘yicha tekshiriladi
+ * (src/lib/permissions.ts). Mijoz yuborgan bir xil sarlavhalar har doim ustidan yoziladi.
+ */
+function forward(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.set("x-crm-path", request.nextUrl.pathname);
+  headers.set("x-crm-method", request.method);
+  return NextResponse.next({ request: { headers } });
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -43,7 +54,7 @@ export async function middleware(request: NextRequest) {
 
   // Allow API routes with CORS headers (they handle their own auth)
   if (pathname.startsWith("/api/")) {
-    const response = NextResponse.next();
+    const response = forward(request);
     response.headers.set("Access-Control-Allow-Origin", "*");
     response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS");
     response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, Accept");
@@ -92,7 +103,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(allowedPath || "/login", request.url));
   }
 
-  return NextResponse.next();
+  return forward(request);
 }
 
 export const config = {

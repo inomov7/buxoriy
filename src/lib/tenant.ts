@@ -30,6 +30,8 @@ export const ROOT_MODELS = new Set<string>([
   "Branch",
   "Expense",
   "PhoneCall",
+  "CustomRole",
+  "PlanChangeRequest",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;
@@ -39,6 +41,7 @@ const viaGroup: Filter = (c) => ({ group: { course: { centerId: c } } });
 
 /** Ustuni yo‘q jadvallar: ildizgacha bo‘lgan bog‘lanish. */
 const CHILD_PATHS: Record<string, Filter> = {
+  CourseTariff: (c) => ({ course: { centerId: c } }),
   UserSession: viaUser,
   Teacher: viaUser,
   Student: viaUser,

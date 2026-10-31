@@ -1,5 +1,6 @@
 "use client";
 
+import { pageAllowed } from "@/lib/permission-rules";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -49,8 +50,7 @@ import {
   DatabaseBackup,
   PiggyBank,
   HandCoins,
-  MapPinned,
-} from "lucide-react";
+  MapPinned, UserCog } from "lucide-react";
 
 interface NavItem {
   title: string;
@@ -67,6 +67,9 @@ interface SidebarProps {
   centerName?: string;
   /** Markaz logotipi (bo‘lmasa standart belgi) */
   logoUrl?: string | null;
+  /** Xodim roli ruxsatlari (null/undefined — to‘liq huquq) va rol nomi */
+  permissions?: string[] | null;
+  roleName?: string | null;
 }
 
 const creatorNavItems: NavItem[] = [
@@ -79,6 +82,7 @@ const ownerNavItems: NavItem[] = [
   { title: "Dashboard", href: "/owner", icon: <LayoutDashboard className="w-5 h-5" /> },
   { title: "O'quvchilar", href: "/owner/students", icon: <Users className="w-5 h-5" /> },
   { title: "O'qituvchilar", href: "/owner/teachers", icon: <GraduationCap className="w-5 h-5" /> },
+  { title: "Xodimlar va rollar", href: "/owner/staff", icon: <UserCog className="w-5 h-5" /> },
   { title: "Guruhlar", href: "/owner/groups", icon: <Layers className="w-5 h-5" /> },
   { title: "Kurslar", href: "/owner/courses", icon: <BookOpen className="w-5 h-5" /> },
   { title: "Reyting", href: "/owner/leaderboard", icon: <Trophy className="w-5 h-5" /> },
@@ -134,7 +138,7 @@ const teacherNavItems: NavItem[] = [
   { title: "Qurilmalarim", href: "/teacher/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
-export function Sidebar({ role, userName, userRole, centerName, logoUrl }: SidebarProps) {
+export function Sidebar({ role, userName, userRole, centerName, logoUrl, permissions, roleName }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
@@ -160,7 +164,7 @@ export function Sidebar({ role, userName, userRole, centerName, logoUrl }: Sideb
     };
   }, []);
 
-  const navItems =
+  const allItems =
     role === "CREATOR"
       ? creatorNavItems
       : role === "OWNER"
@@ -168,6 +172,9 @@ export function Sidebar({ role, userName, userRole, centerName, logoUrl }: Sideb
       : role === "CALL_CENTER"
         ? callCenterNavItems
         : teacherNavItems;
+  // Cheklangan rolli xodim faqat ruxsat berilgan bo‘limlarni ko‘radi
+  const access = permissions ? { perms: new Set(permissions), roleName: roleName ?? null } : null;
+  const navItems = access ? allItems.filter((item) => pageAllowed(access, item.href)) : allItems;
 
   const roleLabels: Record<string, string> = {
     CREATOR: "Platforma egasi",
@@ -288,7 +295,7 @@ export function Sidebar({ role, userName, userRole, centerName, logoUrl }: Sideb
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-[hsl(var(--sidebar-foreground))] truncate">{userName}</p>
-              <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">{roleLabels[userRole] || userRole}</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">{roleName || roleLabels[userRole] || userRole}</p>
             </div>
           )}
           <button
