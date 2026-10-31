@@ -72,12 +72,12 @@ export default function OwnerDashboard() {
   const totalTeachers = stats?.totalTeachers ?? 0;
   const activeGroups = stats?.activeGroups ?? 0;
   const totalLeads = stats?.totalLeads ?? 0;
-  const monthlyRevenue = stats?.monthlyRevenue ? `${stats.monthlyRevenue.toLocaleString("uz-UZ")} so'm` : "500 000 so'm";
-  const leadSourceData = stats?.leadSourceData && stats.leadSourceData.length > 0 ? stats.leadSourceData : [
-    { name: "Instagram", value: 2, color: "#E1306C" },
-    { name: "Telegram", value: 1, color: "#0088cc" },
-    { name: "Sayt", value: 1, color: "#6366f1" },
-  ];
+  const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toLocaleString("uz-UZ")} so'm`);
+  const showMoney = stats?.showMoney !== false;
+  const totalRevenue = money(stats?.totalRevenue);
+  const monthlyRevenue = money(stats?.monthlyRevenue);
+  const debtAmount = money(stats?.debtAmount);
+  const leadSourceData = stats?.leadSourceData ?? [];
   const recentStudents = stats?.recentStudents ?? [];
   const recentPayments = stats?.recentPayments ?? [];
 
@@ -151,8 +151,6 @@ export default function OwnerDashboard() {
         <StatCard
           title="Jami o'quvchilar"
           value={totalStudents.toString()}
-          change={12}
-          changeLabel="bazada mavjud"
           icon={Users}
           iconColor="text-blue-600 dark:text-blue-400"
           iconBg="bg-blue-100 dark:bg-blue-900/30"
@@ -160,7 +158,6 @@ export default function OwnerDashboard() {
         <StatCard
           title="Faol o'quvchilar"
           value={activeStudents.toString()}
-          change={8}
           icon={UserCheck}
           iconColor="text-emerald-600 dark:text-emerald-400"
           iconBg="bg-emerald-100 dark:bg-emerald-900/30"
@@ -182,7 +179,6 @@ export default function OwnerDashboard() {
         <StatCard
           title="Yangi leadlar"
           value={totalLeads.toString()}
-          changeLabel="bazadagi leadlar"
           icon={Target}
           iconColor="text-rose-600 dark:text-rose-400"
           iconBg="bg-rose-100 dark:bg-rose-900/30"
@@ -198,32 +194,39 @@ export default function OwnerDashboard() {
           iconColor="text-indigo-600 dark:text-indigo-400"
           iconBg="bg-indigo-100 dark:bg-indigo-900/30"
         />
+        {showMoney && (
         <StatCard
           title="Jami tushum"
-          value={monthlyRevenue}
+          value={totalRevenue}
           icon={Banknote}
           iconColor="text-emerald-600 dark:text-emerald-400"
           iconBg="bg-emerald-100 dark:bg-emerald-900/30"
         />
+        )}
+        {showMoney && (
         <StatCard
-          title="Oylik tushum"
+          title="Shu oy tushum"
           value={monthlyRevenue}
           icon={TrendingUp}
           iconColor="text-teal-600 dark:text-teal-400"
           iconBg="bg-teal-100 dark:bg-teal-900/30"
         />
+        )}
+        {stats?.debtAmount !== null && (
         <StatCard
-          title="Qarzdorlik"
-          value="0 so'm"
+          title={`Qarzdorlik${stats?.debtorsCount ? ` (${stats.debtorsCount} kishi)` : ""}`}
+          value={debtAmount}
           icon={Clock}
           iconColor="text-amber-600 dark:text-amber-400"
           iconBg="bg-amber-100 dark:bg-amber-900/30"
         />
+        )}
       </div>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Revenue Chart */}
+        {showMoney && (
         <div className="lg:col-span-2 p-6 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]">
           <div className="flex items-center justify-between mb-6">
             <div>
@@ -275,9 +278,10 @@ export default function OwnerDashboard() {
             </AreaChart>
           </ResponsiveContainer>
         </div>
+        )}
 
         {/* Lead Sources Pie */}
-        <div className="p-6 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]">
+        <div className={`p-6 ${showMoney ? "" : "lg:col-span-3"} rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]`}>
           <h3 className="text-base font-semibold text-[hsl(var(--foreground))] mb-6">
             Lead manbalari
           </h3>
@@ -325,6 +329,7 @@ export default function OwnerDashboard() {
       </div>
 
       {/* Course Revenue Bar Chart */}
+      {showMoney && (
       <div className="p-6 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]">
         <h3 className="text-base font-semibold text-[hsl(var(--foreground))] mb-6">
           Kurslar bo&apos;yicha tushum
@@ -357,6 +362,7 @@ export default function OwnerDashboard() {
           </BarChart>
         </ResponsiveContainer>
       </div>
+      )}
 
       {/* Recent Tables Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -470,6 +476,7 @@ export default function OwnerDashboard() {
       </div>
 
       {/* Subscription Alert */}
+      {(stats?.expiringSoon ?? 0) > 0 && (
       <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
         <div className="flex items-start gap-3">
           <CalendarClock className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
@@ -478,11 +485,13 @@ export default function OwnerDashboard() {
               Muddati tugayotgan abonementlar
             </h3>
             <p className="text-sm text-amber-700 dark:text-amber-400 mt-1">
-              23 ta o&apos;quvchining abonementi 3 kun ichida tugaydi. To&apos;lovlar bo&apos;limidan tekshiring.
+              {stats?.expiringSoon} ta o&apos;quvchining abonementi 3 kun ichida tugaydi.{" "}
+              <a href="/owner/debtors" className="underline font-medium">Qarzdorlar va eslatmalar</a>
             </p>
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

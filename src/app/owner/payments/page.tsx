@@ -161,7 +161,7 @@ export default function PaymentsPage() {
                 courseName: p.courseName || "Kurs",
                 amount: Number(p.amount) || 0,
                 method: methodVal,
-                status: p.status === "SUCCESS" ? "PAID" : p.status,
+                status: p.status === "SUCCESS" || p.status === "PARTIAL" ? "PAID" : p.status,
                 paidAt: `${p.date || ""} ${p.time || ""}`.trim() || "Yaqinda",
                 receiptNumber: p.receiptNumber || "TRX",
               };
@@ -186,6 +186,23 @@ export default function PaymentsPage() {
     if (methodFilter === "ALL") return matchesSearch;
     return matchesSearch && p.method === methodFilter;
   });
+
+  // Qaytarish: sabab so‘raladi, abonement shu to‘lovga mos kunlarga qisqaradi
+  const refundPayment = async (p: PaymentData) => {
+    const reason = prompt(`${p.studentName} — ${p.amount.toLocaleString("ru-RU")} so'm qaytarilsinmi? Sababini yozing:`);
+    if (!reason) return;
+    const shorten = confirm("Abonement ham shu to'lovga to'g'ri keladigan kunlarga qisqartirilsinmi?");
+    const res = await fetch(`/api/v1/owner/payments/${p.id}/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason, shortenSubscription: shorten }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      toast.success(data.shortenedDays ? `Qaytarildi, abonement ${data.shortenedDays} kunga qisqardi` : "To'lov qaytarildi");
+      fetchPayments();
+    } else toast.error(data.error || "Qaytarib bo'lmadi");
+  };
 
   const handleAddPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,8 +277,6 @@ export default function PaymentsPage() {
         <StatCard
           title="Oylik tushum"
           value={`${totalRevenueThisMonth.toLocaleString()} so'm`}
-          change={18.2}
-          changeLabel="o'tgan oyga nisbatan"
           icon={Wallet}
           iconColor="text-emerald-500"
           iconBg="bg-emerald-50 dark:bg-emerald-950/40"
@@ -285,7 +300,6 @@ export default function PaymentsPage() {
         <StatCard
           title="To'lovlar soni"
           value={`${totalCount} ta`}
-          changeLabel="jami to'lovlar"
           icon={CheckCircle2}
           iconColor="text-purple-500"
           iconBg="bg-purple-50 dark:bg-purple-950/40"
@@ -341,6 +355,7 @@ export default function PaymentsPage() {
                 <th className="px-6 py-4 font-semibold">Usul</th>
                 <th className="px-6 py-4 font-semibold">Holat</th>
                 <th className="px-6 py-4 font-semibold">Sana</th>
+                <th className="px-6 py-4 font-semibold"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
@@ -355,7 +370,7 @@ export default function PaymentsPage() {
                   <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
                     {p.courseName}
                   </td>
-                  <td className="px-6 py-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                  <td className={`px-6 py-4 font-mono font-bold ${p.status === "REFUNDED" ? "line-through text-[hsl(var(--muted-foreground))]" : "text-emerald-600 dark:text-emerald-400"}`}>
                     +{p.amount.toLocaleString()} so&apos;m
                   </td>
                   <td className="px-6 py-4">
@@ -369,6 +384,10 @@ export default function PaymentsPage() {
                         <CheckCircle2 className="w-3 h-3" />
                         To&apos;landi
                       </span>
+                    ) : p.status === "REFUNDED" ? (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 w-fit inline-block">
+                        Qaytarilgan
+                      </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 flex items-center gap-1 w-fit">
                         <Clock className="w-3 h-3" />
@@ -378,6 +397,13 @@ export default function PaymentsPage() {
                   </td>
                   <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
                     {p.paidAt}
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    {p.status === "PAID" && (
+                      <button onClick={() => refundPayment(p)} className="text-xs text-rose-600 hover:underline">
+                        Qaytarish
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -25,7 +25,7 @@ export function OwnerExtraSettings() {
 
 function BrandingCard() {
   const toast = useStableToast();
-  const [brand, setBrand] = useState<{ name: string; logoUrl: string | null; brandColor: string | null } | null>(null);
+  const [brand, setBrand] = useState<{ name: string; code?: string; logoUrl: string | null; brandColor: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -54,6 +54,14 @@ function BrandingCard() {
       <p className="text-sm text-[hsl(var(--muted-foreground))] mb-4">
         Logotip va rang CRM’da hamda o‘quvchilar ilovasida ko‘rinadi.
       </p>
+      {brand?.code && (
+        <p className="text-sm mb-4">
+          Markazingizning ochiq sahifasi (kurslar, narxlar, onlayn yozilish):{" "}
+          <a href={`/c/${brand.code}`} target="_blank" rel="noreferrer" className="text-[hsl(var(--primary))] font-medium hover:underline">
+            /c/{brand.code}
+          </a>
+        </p>
+      )}
       <div className="flex items-center gap-4">
         <div className="w-20 h-20 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))] overflow-hidden flex items-center justify-center">
           {brand?.logoUrl ? (

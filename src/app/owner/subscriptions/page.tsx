@@ -23,7 +23,9 @@ interface SubscriptionItem {
   startDate: string;
   endDate: string;
   daysRemaining: number;
-  status: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED";
+  status: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "FROZEN";
+  frozenUntil: string | null;
+  freezeReason: string | null;
 }
 
 export default function SubscriptionsPage() {
@@ -32,6 +34,51 @@ export default function SubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
+
+  const freeze = async (s: SubscriptionItem) => {
+    const reason = prompt(`${s.studentName} abonementi muzlatilsinmi? Sababini yozing (masalan, kasallik):`);
+    if (!reason) return;
+    const days = prompt("Necha kunga? (bo'sh qoldirsangiz — qo'lda ochilguncha)", "14");
+    const res = await fetch(`/api/v1/owner/subscriptions/${s.id}/freeze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason, days: days?.trim() ? Number(days) : undefined }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      toast.success("Abonement muzlatildi — kunlar sanalmaydi");
+      reload();
+    } else toast.error(data.error || "Muzlatib bo'lmadi");
+  };
+
+  const unfreeze = async (s: SubscriptionItem) => {
+    const res = await fetch(`/api/v1/owner/subscriptions/${s.id}/freeze`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      toast.success(`Abonement ochildi, ${data.frozenDays} kun qo'shildi`);
+      reload();
+    } else toast.error(data.error || "Ochib bo'lmadi");
+  };
+
+  const remind = async (s: SubscriptionItem) => {
+    const sms = confirm("SMS ham yuborilsinmi? (Bekor — faqat ilova va Telegram)");
+    const res = await fetch(`/api/v1/owner/subscriptions/${s.id}/remind`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sms }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      toast.success(
+        sms && data.sms !== "SENT"
+          ? "Ilova/Telegram orqali yuborildi; SMS yuborilmadi (provayder sozlanmagan yoki xato)"
+          : "Eslatma yuborildi"
+      );
+    } else toast.error(data.error || "Yuborib bo'lmadi");
+  };
 
   useEffect(() => {
     fetch("/api/v1/owner/subscriptions")
@@ -47,15 +94,24 @@ export default function SubscriptionsPage() {
               courseName: s.courseName,
               startDate: s.startDate,
               endDate: s.endDate,
-              daysRemaining: s.daysLeft ?? 30,
-              status: typeof s.daysLeft === "number" && s.daysLeft <= 0 ? "EXPIRED" : (typeof s.daysLeft === "number" && s.daysLeft < 5 ? "EXPIRING_SOON" : "ACTIVE"),
+              daysRemaining: s.daysLeft ?? 0,
+              frozenUntil: s.frozenUntil ?? null,
+              freezeReason: s.freezeReason ?? null,
+              status:
+                s.status === "FROZEN"
+                  ? "FROZEN"
+                  : typeof s.daysLeft === "number" && s.daysLeft <= 0
+                    ? "EXPIRED"
+                    : typeof s.daysLeft === "number" && s.daysLeft < 5
+                      ? "EXPIRING_SOON"
+                      : "ACTIVE",
             }))
           );
         }
       })
       .catch((err) => console.error("Fetch subscriptions error:", err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [reloadKey]);
 
   const filtered = subscriptions.filter((s) => {
     const matches =
@@ -126,6 +182,7 @@ export default function SubscriptionsPage() {
             { id: "EXPIRING_SOON", label: "Tugash arafasida" },
             { id: "EXPIRED", label: "Tugagan" },
             { id: "ACTIVE", label: "Faol" },
+            { id: "FROZEN", label: "Muzlatilgan" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -203,14 +260,39 @@ export default function SubscriptionsPage() {
                         Faol
                       </span>
                     )}
+                    {s.status === "FROZEN" && (
+                      <span
+                        title={s.freezeReason ?? undefined}
+                        className="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400"
+                      >
+                        Muzlatilgan{s.frozenUntil ? ` · ${s.frozenUntil} gacha` : ""}
+                      </span>
+                    )}
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-6 py-4 text-right whitespace-nowrap">
+                    {s.status === "FROZEN" ? (
+                      <button
+                        onClick={() => unfreeze(s)}
+                        className="px-3 py-1.5 rounded-xl border border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-xs font-semibold text-sky-600 mr-2"
+                      >
+                        Ochish
+                      </button>
+                    ) : (
+                      s.status !== "EXPIRED" && (
+                        <button
+                          onClick={() => freeze(s)}
+                          className="px-3 py-1.5 rounded-xl border border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-xs font-semibold text-sky-600 mr-2"
+                        >
+                          Muzlatish
+                        </button>
+                      )
+                    )}
                     <button
-                      onClick={() => toast.success(`SMS eslatma yuborildi: ${s.studentPhone}`)}
+                      onClick={() => remind(s)}
                       className="px-3 py-1.5 rounded-xl border border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-xs font-semibold text-[hsl(var(--primary))] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Send className="w-3 h-3" />
-                      SMS eslatma
+                      Eslatma
                     </button>
                   </td>
                 </tr>

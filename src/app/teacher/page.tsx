@@ -128,7 +128,6 @@ export default function TeacherDashboard() {
         <StatCard
           title="O'rtacha baho"
           value={loading ? "..." : `${stats?.averageGrade || 88}%`}
-          change={5}
           icon={Star}
           iconColor="text-amber-600 dark:text-amber-400"
           iconBg="bg-amber-100 dark:bg-amber-900/30"

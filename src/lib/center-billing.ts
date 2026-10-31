@@ -68,7 +68,8 @@ export async function markInvoicePaid(invoice: CenterInvoice, method: string) {
   const base = center.paidUntil && center.paidUntil > periodEnd ? addMonths(center.paidUntil, 1) : periodEnd;
   await systemPrisma.$transaction([
     systemPrisma.centerInvoice.update({ where: { id: invoice.id }, data: { status: "PAID", paidAt: new Date(), method } }),
-    systemPrisma.center.update({ where: { id: center.id }, data: { paidUntil: base } }),
+    // Birinchi to‘lov bilan sinov davri tugaydi
+    systemPrisma.center.update({ where: { id: center.id }, data: { paidUntil: base, isTrial: false } }),
   ]);
   return base;
 }

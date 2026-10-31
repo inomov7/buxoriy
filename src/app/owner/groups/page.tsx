@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { GroupFormModal, type GroupForEdit } from "@/components/groups/group-form-modal";
 import Link from "next/link";
 import { 
   Layers, 
@@ -46,6 +47,7 @@ interface GroupData {
   room: string;
   days: string;
   time: string;
+  edit: GroupForEdit;
   studentsCount: number;
   maxCapacity: number;
   status: "ACTIVE" | "RECRUITING" | "COMPLETED";
@@ -58,24 +60,8 @@ export default function GroupsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editGroup, setEditGroup] = useState<GroupForEdit | null>(null);
 
-  // Add form state
-  const [newGroupName, setNewGroupName] = useState("");
-  const [newCourse, setNewCourse] = useState("Ingliz tili - IELTS");
-  const [newTeacher, setNewTeacher] = useState("Sherzod Normatov");
-  const [newDays, setNewDays] = useState("Dush / Chor / Juma");
-  const [newTime, setNewTime] = useState("09:00 - 10:30");
-  const [newRoom, setNewRoom] = useState("Xona 201");
-  const [newCapacity, setNewCapacity] = useState("15");
-  const [newBranch, setNewBranch] = useState("");
-  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    fetch("/api/v1/owner/branches")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setBranches(Array.isArray(d) ? d.filter((b: { isActive: boolean }) => b.isActive) : []))
-      .catch(() => {});
-  }, []);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const toast = useToast();
   const [studentToRemove, setStudentToRemove] = useState<{ id: string; name: string } | null>(null);
   const [isRemovingStudent, setIsRemovingStudent] = useState(false);
@@ -118,9 +104,20 @@ export default function GroupsPage() {
               name: g.name,
               course: g.courseName || g.course || "Umumiy kurs",
               teacher: g.teacherName || g.teacher || "O'qituvchi",
-              room: g.room || "101-xona",
-              days: g.scheduleDays || g.days || "Dush / Chor / Juma",
-              time: g.scheduleTime || g.time || "18:00 - 19:30",
+              room: g.room || "—",
+              days: g.scheduleDays || "Jadval belgilanmagan",
+              time: g.scheduleTime || "—",
+              edit: {
+                id: g.id,
+                name: g.name,
+                courseId: g.courseId,
+                teacherId: g.teacherId,
+                roomId: g.roomId ?? null,
+                maxStudents: g.maxStudents ?? 15,
+                branchId: g.branchId ?? null,
+                status: g.status,
+                schedule: g.schedule ?? null,
+              },
               studentsCount: g.studentsCount ?? 0,
               maxCapacity: g.maxStudents ?? g.maxCapacity ?? 20,
               status: g.status || "ACTIVE",
@@ -165,40 +162,6 @@ export default function GroupsPage() {
     if (statusFilter === "ALL") return matchesSearch;
     return matchesSearch && g.status === statusFilter;
   });
-
-  const handleAddGroup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newGroupName) return;
-
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/v1/owner/groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newGroupName,
-          room: newRoom,
-          maxStudents: Number(newCapacity) || 16,
-          branchId: newBranch || undefined,
-        }),
-      });
-
-      if (res.ok) {
-        fetchGroups();
-        setNewGroupName("");
-        setIsAddModalOpen(false);
-        toast.success("Guruh muvaffaqiyatli ochildi");
-      } else {
-        const data = await res.json();
-        toast.error(data.error || "Guruh ochishda xatolik");
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error("Xatolik yuz berdi");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const openViewStudents = async (group: GroupData) => {
     setViewStudentsGroup(group);
@@ -371,8 +334,6 @@ export default function GroupsPage() {
         <StatCard
           title="Xonalar to'liqligi"
           value={`${occupancyRate}%`}
-          change={5.2}
-          changeLabel="o'tgan oydan yuqori"
           icon={Users}
           iconColor="text-emerald-500"
           iconBg="bg-emerald-50 dark:bg-emerald-950/40"
@@ -528,6 +489,13 @@ export default function GroupsPage() {
 
               {/* Actions */}
               <div className="pt-3 border-t border-[hsl(var(--border))] space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setEditGroup(group.edit)}
+                  className="w-full px-3 py-2 rounded-xl border border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-xs font-semibold text-[hsl(var(--foreground))]"
+                >
+                  Tahrirlash va jadval
+                </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -575,162 +543,20 @@ export default function GroupsPage() {
         })}
       </div>
 
-      {/* Modal - Add Group */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-2xl shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[hsl(var(--foreground))]">
-                Yangi guruh ochish
-              </h3>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))]"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleAddGroup} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                  Guruh kodi / nomi
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Masalan: ENG-IELTS-02"
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                  Kurs
-                </label>
-                <select
-                  value={newCourse}
-                  onChange={(e) => setNewCourse(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                >
-                  <option>Ingliz tili - IELTS</option>
-                  <option>Ingliz tili - Boshlang&apos;ich</option>
-                  <option>Matematika - Abituriyent</option>
-                  <option>Web Dasturlash</option>
-                  <option>Arab tili</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                  O&apos;qituvchi
-                </label>
-                <select
-                  value={newTeacher}
-                  onChange={(e) => setNewTeacher(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                >
-                  <option>Sherzod Normatov</option>
-                  <option>Dilshod Akramov</option>
-                  <option>Rustam Xamidov</option>
-                  <option>Hikmatulloh Saidov</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                    Kunlar
-                  </label>
-                  <select
-                    value={newDays}
-                    onChange={(e) => setNewDays(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                  >
-                    <option>Dush / Chor / Juma</option>
-                    <option>Sesh / Pay / Shan</option>
-                    <option>Har kuni</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                    Vaqti
-                  </label>
-                  <input
-                    type="text"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    placeholder="09:00 - 10:30"
-                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                    Xona
-                  </label>
-                  <input
-                    type="text"
-                    value={newRoom}
-                    onChange={(e) => setNewRoom(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">
-                    Sig&apos;im (o&apos;quvchi)
-                  </label>
-                  <input
-                    type="number"
-                    value={newCapacity}
-                    onChange={(e) => setNewCapacity(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                  />
-                </div>
-              </div>
-
-              {branches.length > 0 && (
-                <div>
-                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Filial</label>
-                  <select
-                    value={newBranch}
-                    onChange={(e) => setNewBranch(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
-                  >
-                    <option value="">Asosiy manzil</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[hsl(var(--border))] text-sm font-medium text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
-                >
-                  Bekor qilish
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2.5 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-90"
-                >
-                  Guruhni ochish
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Modal - Add / Edit Group */}
+      {(isAddModalOpen || editGroup) && (
+        <GroupFormModal
+          group={editGroup}
+          onClose={() => {
+            setIsAddModalOpen(false);
+            setEditGroup(null);
+          }}
+          onSaved={() => {
+            setIsAddModalOpen(false);
+            setEditGroup(null);
+            fetchGroups();
+          }}
+        />
       )}
 
       {/* Modal - View Group Students */}

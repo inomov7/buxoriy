@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
 
       let status = "success";
       if (p.status === "PENDING") status = "pending";
-      else if (p.status === "CANCELLED") status = "failed";
+      // Ilova faqat pending/success/failed'ni biladi — qaytarilgan to‘lov to‘langan sanalmasin
+      else if (p.status === "CANCELLED" || p.status === "REFUNDED") status = "failed";
       else if (p.status === "SUCCESS") status = "success";
 
       return {
@@ -43,7 +44,8 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    const isSubActive = sub ? (sub.status === "ACTIVE" && new Date(sub.endDate) > new Date()) : false;
+    // Muzlatilgan abonement "tugagan" ko‘rinmasin (kunlar sanalmaydi, ochilganda qo‘shiladi)
+    const isSubActive = sub ? (sub.status === "FROZEN" || (sub.status === "ACTIVE" && new Date(sub.endDate) > new Date())) : false;
     const subscriptionResponse = sub
       ? {
           id: sub.id,
@@ -52,6 +54,8 @@ export async function GET(req: NextRequest) {
           start_date: sub.startDate.toISOString(),
           end_date: sub.endDate.toISOString(),
           status: isSubActive ? "active" : "expired",
+          frozen: sub.status === "FROZEN",
+          frozen_until: sub.frozenUntil?.toISOString() ?? null,
           amount: sub.course.price,
         }
       : null;

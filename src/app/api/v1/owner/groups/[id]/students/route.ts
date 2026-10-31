@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
 import { studentCapacityError } from "@/lib/creator";
+import { seatFreed } from "@/lib/waitlist";
 
 /**
  * GET /api/v1/owner/groups/[id]/students
@@ -254,6 +255,8 @@ export async function DELETE(
     });
 
     await audit(session.userId, "GROUP_STUDENT_REMOVE", "Group", groupId, { newValue: { studentId } });
+    // Navbatda kutayotganlar bo‘lsa — operatorlarga "joy bo‘shadi"
+    void seatFreed(groupId).catch(() => 0);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

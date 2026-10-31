@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
+import { listDebtors } from "@/lib/debts";
 
 export async function GET() {
   try {
@@ -55,12 +57,23 @@ export async function GET() {
     ]);
 
     const allSuccessfulPayments = await prisma.payment.findMany({
-      where: { status: "SUCCESS" },
+      // Moliya bo‘limi bilan bir xil: to‘liq va qisman to‘lovlar
+      where: { status: { in: ["SUCCESS", "PARTIAL"] } },
       include: { course: true },
       orderBy: { createdAt: "asc" },
     });
 
     const totalRevenue = allSuccessfulPayments.reduce((sum, p) => sum + p.amount, 0);
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const monthRevenue = allSuccessfulPayments.filter((p) => p.createdAt >= monthStart).reduce((sum, p) => sum + p.amount, 0);
+    // Cheklangan rol (masalan, menejer) markaz pullarini ko‘rmaydi
+    const [canFinance, canPayments] = await Promise.all([hasPermission(session.userId, "finance.view"), hasPermission(session.userId, "payments.view")]);
+    const debtors = canPayments ? await listDebtors() : [];
+    const expiringSoon = canPayments
+      ? await prisma.subscription.count({ where: { status: "ACTIVE", endDate: { gte: new Date(), lt: new Date(Date.now() + 3 * 86_400_000) } } })
+      : 0;
 
     // Calculate dynamic monthly revenue data for last 6 months
     const monthNamesUz = ["Yan", "Fev", "Mar", "Apr", "May", "Iyn", "Iyl", "Avg", "Sen", "Okt", "Noy", "Dek"];
@@ -140,13 +153,17 @@ export async function GET() {
       activeGroups,
       totalLeads,
       totalCourses,
-      monthlyRevenue: totalRevenue,
-      debtAmount: 0,
-      monthlyRevenueData,
-      courseRevenueData,
+      showMoney: canFinance,
+      totalRevenue: canFinance ? totalRevenue : null,
+      monthlyRevenue: canFinance ? monthRevenue : null,
+      debtAmount: canPayments ? debtors.reduce((s, d) => s + d.amount, 0) : null,
+      debtorsCount: canPayments ? debtors.length : null,
+      expiringSoon,
+      monthlyRevenueData: canFinance ? monthlyRevenueData : [],
+      courseRevenueData: canFinance ? courseRevenueData : [],
       leadSourceData,
       recentStudents,
-      recentPayments,
+      recentPayments: canPayments ? recentPayments : [],
     });
   } catch (error) {
     console.error("Owner dashboard stats error:", error);

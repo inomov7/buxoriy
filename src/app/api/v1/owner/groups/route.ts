@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getSession } from "@/lib/auth";
+import { conflictText, findConflicts, parseWeekly } from "@/lib/timetable";
 
 export async function GET() {
   try {
@@ -32,16 +33,23 @@ export async function GET() {
 
     const formatted = groups.map((g) => {
       const days = g.schedules.map((s) => dayMap[s.dayOfWeek] || s.dayOfWeek).join(", ");
-      const time = g.schedules[0] ? `${g.schedules[0].startTime} - ${g.schedules[0].endTime}` : "18:00 - 19:30";
+      const time = g.schedules[0] ? `${g.schedules[0].startTime} - ${g.schedules[0].endTime}` : "";
 
       return {
         id: g.id,
         name: g.name,
         courseName: g.course.name,
         teacherName: `${g.teacher.user.firstName} ${g.teacher.user.lastName}`,
-        room: g.room || "101-xona",
-        scheduleDays: days || "Dush / Chor / Juma",
+        room: g.room || "",
+        roomId: g.roomId,
+        teacherId: g.teacherId,
+        courseId: g.courseId,
+        // Jadval bo‘lmasa bo‘sh — sahifa "Jadval belgilanmagan" deb ko‘rsatadi
+        scheduleDays: days,
         scheduleTime: time,
+        schedule: g.schedules[0]
+          ? { days: g.schedules.map((s) => s.dayOfWeek), startTime: g.schedules[0].startTime, endTime: g.schedules[0].endTime }
+          : null,
         studentsCount: g.students.length,
         maxStudents: g.maxStudents || 20,
         status: g.status,
@@ -87,12 +95,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Guruh nomi kiritilishi shart" }, { status: 400 });
     }
 
+    // Xona (ro‘yxatdan) va haftalik jadval; ustoz yoki xona band bo‘lsa — rad etiladi
+    const roomRef =
+      typeof body.roomId === "string" && body.roomId ? await prisma.room.findFirst({ where: { id: body.roomId, isActive: true }, select: { id: true, name: true } }) : null;
+    const weekly = parseWeekly(body);
+    if (weekly && "error" in weekly) return NextResponse.json({ error: weekly.error }, { status: 400 });
+    if (weekly) {
+      const conflicts = await findConflicts({ teacherId: finalTeacherId, roomId: roomRef?.id ?? null, slot: weekly });
+      if (conflicts.length) return NextResponse.json({ error: conflictText(conflicts), conflicts }, { status: 409 });
+    }
+
     const group = await prisma.group.create({
       data: {
         name,
         courseId: finalCourseId,
         teacherId: finalTeacherId,
-        room: room || "101-xona",
+        roomId: roomRef?.id ?? null,
+        ...(weekly
+          ? { schedules: { create: weekly.days.map((d) => ({ dayOfWeek: d, startTime: weekly.startTime, endTime: weekly.endTime })) } }
+          : {}),
+        room: roomRef?.name ?? (room || null),
         maxStudents: Number(maxStudents) || 16,
         branchId: branch?.id ?? null,
         startDate: startDate ? new Date(startDate) : new Date(),

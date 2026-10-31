@@ -12,7 +12,7 @@ export async function GET() {
   if (error) return error;
   const centerId = await currentCenterId();
   const center = centerId
-    ? await systemPrisma.center.findUnique({ where: { id: centerId }, select: { name: true, logoUrl: true, brandColor: true } })
+    ? await systemPrisma.center.findUnique({ where: { id: centerId }, select: { name: true, code: true, logoUrl: true, brandColor: true } })
     : null;
   if (!center) return NextResponse.json({ error: "Markaz topilmadi" }, { status: 404 });
   return NextResponse.json(center);

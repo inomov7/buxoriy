@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 // Middleware bazaga ulanmaydi — faqat imzo; tugatilgan sessiyani sahifa/API tekshiradi
 import { verifyToken } from "@/lib/jwt";
 
-const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/"];
+const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/", "/signup", "/c/"];
 
 const ROLE_PATHS: Record<string, string> = {
   CREATOR: "/creator",

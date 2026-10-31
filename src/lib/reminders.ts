@@ -10,6 +10,8 @@ import { parentUsersOf } from "@/lib/parents";
 import { monthKey, monthlyReport, reportSummaryText } from "@/lib/growth";
 import { monthlyReportPdf } from "@/lib/pdf";
 import { syncAllTelephony } from "@/lib/telephony";
+import { autoUnfreeze } from "@/lib/subscriptions";
+import { processTrials } from "@/lib/trials";
 
 /**
  * Avtomatik eslatmalar (har daqiqada ishga tushadi, har biri faqat bir marta yuboriladi).
@@ -189,6 +191,10 @@ export async function runReminders() {
   // Har kuni tunda — bazaning zaxira nusxasi; oy boshida — markazlarga ijara fakturalari
   await dailyBackup(now);
   if (await once(`invoices:${now.toISOString().slice(0, 10)}`)) await ensureMonthlyInvoices(now);
+  // O‘zi ro‘yxatdan o‘tgan markazlarning sinov muddati
+  await processTrials(now);
+  // Muzlatish muddati tugagan abonementlar avtomatik ochiladi
+  await autoUnfreeze(now);
   // IP-telefoniya: ATS tarixidan qo‘ng‘iroqlarni sinxronlash (10 daqiqada bir)
   await syncAllTelephony(now);
   // Eski yozuvlarni tozalash (30 kundan eski)

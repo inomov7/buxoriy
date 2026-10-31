@@ -52,6 +52,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: "Asosiy markazni to‘xtatib bo‘lmaydi" }, { status: 400 });
     }
     data.status = body.status;
+    // Creator qo‘lda yoqsa — sinov rejimi tugaydi (avtomatik qayta to‘xtatilmasin)
+    if (body.status === "ACTIVE") data.isTrial = false;
   }
   if (typeof body.note === "string") data.note = body.note.trim().slice(0, 500) || null;
 

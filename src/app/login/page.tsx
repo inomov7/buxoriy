@@ -309,6 +309,13 @@ export default function LoginPage() {
             </button>
           </form>
 
+          <p className="mt-4 text-center text-sm text-[hsl(var(--muted-foreground))]">
+            O‘quv markazingiz hali ulanmaganmi?{" "}
+            <a href="/signup" className="text-[hsl(var(--primary))] font-medium hover:underline">
+              14 kun bepul sinab ko‘ring
+            </a>
+          </p>
+
           {/* Quick Login Cards */}
           {isLocalEnv && (
           <div className="mt-8 pt-6 border-t border-[hsl(var(--border))]">

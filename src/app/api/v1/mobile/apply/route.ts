@@ -72,9 +72,10 @@ export async function POST(req: NextRequest) {
           centerId: center.id,
           name,
           phone,
-          source: "OTHER",
+          // Markazning ochiq sahifasidan kelgan ariza — "Sayt" manbasi
+          source: body.channel === "web" ? "WEBSITE" : "OTHER",
           status: "NEW",
-          note: ["Mobil ilova orqali ariza", course && `Qiziqqan kurs: ${course}`]
+          note: [body.channel === "web" ? "Markaz sahifasi orqali ariza" : "Mobil ilova orqali ariza", course && `Qiziqqan kurs: ${course}`]
             .filter(Boolean)
             .join(". "),
         },

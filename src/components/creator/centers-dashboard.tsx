@@ -17,6 +17,7 @@ interface CenterRow {
   phone: string;
   city: string;
   status: "ACTIVE" | "SUSPENDED";
+  isTrial?: boolean;
   plan: PlanId;
   maxStudents: number;
   monthlyPrice: number;
@@ -119,6 +120,7 @@ export function CentersDashboard() {
                           <span className="font-mono text-xs text-[hsl(var(--muted-foreground))]">{c.code}</span>
                           {c.city && <span className="text-xs text-[hsl(var(--muted-foreground))]">· {c.city}</span>}
                           {c.status === "SUSPENDED" && <Pill tone="red">To‘xtatilgan</Pill>}
+                          {c.isTrial && <Pill tone="amber">Sinov</Pill>}
                         </div>
                       </td>
                       <td className="px-5 py-3.5">

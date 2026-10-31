@@ -28,7 +28,7 @@ export async function GET() {
 
     const formatted = subscriptions.map((s) => {
       const daysLeft = Math.max(0, Math.ceil((s.endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-      const groupName = s.student.groupStudents[0]?.group.name || "1-guruh";
+      const groupName = s.student.groupStudents[0]?.group.name || "—";
 
       return {
         id: s.id,
@@ -41,6 +41,8 @@ export async function GET() {
         price: s.course.price,
         daysLeft,
         status: s.status,
+        frozenUntil: s.frozenUntil?.toLocaleDateString("ru-RU") ?? null,
+        freezeReason: s.freezeReason,
       };
     });
 

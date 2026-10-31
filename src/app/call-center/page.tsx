@@ -63,7 +63,6 @@ export default function CallCenterDashboard() {
         <StatCard
           title="Yangi leadlar"
           value={newLeadsCount.toString()}
-          change={8}
           icon={UserPlus}
           iconColor="text-blue-600 dark:text-blue-400"
           iconBg="bg-blue-100 dark:bg-blue-900/30"

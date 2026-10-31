@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { CheckinButton } from "@/components/attendance/checkin-panel";
 import { 
   ClipboardCheck, 
   Calendar, 
@@ -130,6 +131,8 @@ export default function AttendancePage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        <CheckinButton groupId={selectedGroup} />
         <button
           onClick={handleSave}
           disabled={isSaving}
@@ -152,6 +155,7 @@ export default function AttendancePage() {
             </>
           )}
         </button>
+        </div>
       </div>
 
       {/* Group & Date Selectors */}

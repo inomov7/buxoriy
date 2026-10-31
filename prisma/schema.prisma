@@ -392,6 +392,8 @@ model Group {
   courseId    String
   teacherId   String
   room        String?
+  // Xona (jadval to‘qnashuvi shu bo‘yicha tekshiriladi); `room` — eski matn ko‘rinishi
+  roomId      String?
   startDate   DateTime
   status      GroupStatus @default(ACTIVE)
   maxStudents Int         @default(20)
@@ -402,6 +404,7 @@ model Group {
 
   course     Course            @relation(fields: [courseId], references: [id])
   branch     Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  roomRef    Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
   teacher    Teacher           @relation(fields: [teacherId], references: [id])
   students   GroupStudent[]
   schedules  Schedule[]
@@ -459,14 +462,17 @@ model Schedule {
 }
 
 model Lesson {
-  id        String   @id @default(cuid())
-  groupId   String
-  teacherId String
-  date      DateTime
-  topic     String?
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String    @id @default(cuid())
+  groupId        String
+  teacherId      String
+  date           DateTime
+  topic          String?
+  notes          String?
+  // O‘z-o‘zini belgilash (QR/kod): dars uchun 6 xonali kod va amal qilish muddati
+  checkinCode    String?
+  checkinExpires DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
   teacher     Teacher      @relation(fields: [teacherId], references: [id])
@@ -535,17 +541,23 @@ enum SubscriptionStatus {
   ACTIVE
   EXPIRED
   CANCELLED
+  // Muzlatilgan: kunlar sanalmaydi, qarz va eslatmalar to‘xtaydi
+  FROZEN
 }
 
 model Subscription {
-  id        String             @id @default(cuid())
-  studentId String
-  courseId  String
-  startDate DateTime
-  endDate   DateTime
-  status    SubscriptionStatus @default(ACTIVE)
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
+  id           String             @id @default(cuid())
+  studentId    String
+  courseId     String
+  startDate    DateTime
+  endDate      DateTime
+  status       SubscriptionStatus @default(ACTIVE)
+  // Muzlatish: qachondan, qachongacha (bo‘sh — qo‘lda ochiladi) va sababi
+  frozenAt     DateTime?
+  frozenUntil  DateTime?
+  freezeReason String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   course  Course  @relation(fields: [courseId], references: [id])
@@ -586,6 +598,10 @@ model Payment {
   status        PaymentStatus   @default(PENDING)
   note          String?
   paidAt        DateTime?
+  // Qaytarish (REFUNDED): sabab, kim va qachon
+  refundedAt    DateTime?
+  refundReason  String?
+  refundedById  String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
@@ -1269,6 +1285,8 @@ model Center {
   // Oylik ijara narxi (so‘m)
   monthlyPrice Int                 @default(349000)
   paidUntil    DateTime?
+  // O‘zi ro‘yxatdan o‘tgan markaz: 14 kunlik bepul sinov (birinchi to‘lovgacha)
+  isTrial      Boolean             @default(false)
   note         String?
   // Brend: CRM va ilovada markazning o‘z logotipi va rangi
   logoUrl      String?
@@ -1346,6 +1364,7 @@ model Branch {
 
   groups   Group[]
   expenses Expense[]
+  rooms    Room[]
 
   @@index([centerId])
 }
@@ -1552,4 +1571,86 @@ model PlanChangeRequest {
 
   @@index([centerId, status])
   @@index([status, createdAt])
+}
+
+// ============================================
+// XONALAR, KUTISH RO‘YXATI, SO‘ROVNOMALAR
+// ============================================
+
+model Room {
+  id        String   @id @default(cuid())
+  centerId  String?
+  branchId  String?
+  name      String
+  capacity  Int      @default(15)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  groups Group[]
+
+  @@unique([centerId, name])
+  @@index([centerId])
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  ENROLLED
+  CANCELLED
+}
+
+// Guruh to‘lgan — navbat: joy bo‘shasa operatorlarga xabar
+model WaitlistEntry {
+  id         String         @id @default(cuid())
+  centerId   String?
+  courseId   String?
+  groupId    String?
+  leadId     String?
+  name       String
+  phone      String
+  note       String?
+  status     WaitlistStatus @default(WAITING)
+  notifiedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([centerId, status])
+  @@index([groupId, status])
+}
+
+// So‘rovnoma: markazni tavsiya qilish (NPS 0–10) va ustozni baholash (1–5)
+model Survey {
+  id          String    @id @default(cuid())
+  centerId    String?
+  title       String
+  // ALL | GROUP — kimlarga
+  audience    String    @default("ALL")
+  groupId     String?
+  // Ota-onalar ham javob beradimi
+  parents     Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  closedAt    DateTime?
+
+  responses SurveyResponse[]
+
+  @@index([centerId, isActive])
+}
+
+model SurveyResponse {
+  id           String   @id @default(cuid())
+  surveyId     String
+  userId       String
+  // Javob bergan o‘quvchining ustozi (o‘sha paytdagi guruhi bo‘yicha)
+  teacherId    String?
+  npsScore     Int
+  teacherScore Int?
+  comment      String?
+  createdAt    DateTime @default(now())
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@unique([surveyId, userId])
+  @@index([teacherId])
 }
