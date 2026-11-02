@@ -33,6 +33,17 @@ export function sendTelegram(chatId: string, text: string) {
   return call("sendMessage", { chat_id: chatId, text, disable_web_page_preview: true });
 }
 
+/** Xabar + tugmalar (masalan, "Telefon raqamni yuborish" — request_contact). */
+export function sendTelegramMarkup(chatId: string, text: string, replyMarkup: Record<string, unknown>) {
+  return call("sendMessage", { chat_id: chatId, text, reply_markup: replyMarkup, disable_web_page_preview: true });
+}
+
+/** Markaz sahifasidagi "Telegram orqali yozilish" havolasi: t.me/<bot>?start=lead_<KOD>. */
+export function telegramLeadLink(centerCode: string) {
+  const bot = process.env.TELEGRAM_BOT_USERNAME;
+  return bot ? `https://t.me/${bot.replace(/^@/, "")}?start=lead_${centerCode}` : null;
+}
+
 export function sendTelegramDocument(chatId: string, fileName: string, bytes: Uint8Array, caption?: string) {
   const form = new FormData();
   form.set("chat_id", chatId);

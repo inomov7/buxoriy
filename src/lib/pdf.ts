@@ -111,3 +111,143 @@ export async function monthlyReportPdf(r: MonthlyReport, centerName: string) {
   page.drawText(safe(`Yaratilgan: ${new Date().toLocaleDateString("ru-RU")}`), { x: 40, y: 44, size: 10, font: regular, color: MUTED });
   return doc.save();
 }
+
+/** Matnni berilgan kenglikka bo‘lib chiqaradi (shartnoma bandlari uchun). */
+function wrapLines(text: string, font: PDFFont, size: number, maxWidth: number) {
+  const out: string[] = [];
+  for (const para of safe(text).split(/\n/)) {
+    let line = "";
+    for (const word of para.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(next, size) > maxWidth && line) {
+        out.push(line);
+        line = word;
+      } else line = next;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** To‘lov cheki (kvitansiya): markaz, chek raqami, o‘quvchi, kurs, summa, usul, sana. */
+export async function receiptPdf(p: {
+  centerName: string;
+  centerPhone: string;
+  receipt: string;
+  student: string;
+  course: string;
+  amount: number;
+  method: string;
+  paidAt: Date;
+  note: string | null;
+  cashier: string | null;
+  refunded: boolean;
+}) {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Chek ${p.receipt}`);
+  const page = doc.addPage([298, 420]); // A6
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const { width, height } = page.getSize();
+  centered(page, p.centerName, height - 40, bold, 14);
+  if (p.centerPhone) centered(page, p.centerPhone, height - 56, regular, 9, MUTED);
+  centered(page, "TO'LOV CHEKI", height - 84, bold, 12, VIOLET);
+  centered(page, p.receipt, height - 100, regular, 9, MUTED);
+  let y = height - 130;
+  const row = (label: string, value: string) => {
+    page.drawText(safe(label), { x: 20, y, size: 9, font: regular, color: MUTED });
+    const v = safe(value);
+    const lines = wrapLines(v, regular, 9, 150);
+    lines.forEach((l, i) => page.drawText(l, { x: width - 20 - regular.widthOfTextAtSize(l, 9), y: y - i * 11, size: 9, font: regular, color: INK }));
+    y -= 18 + (lines.length - 1) * 11;
+  };
+  row("O'quvchi", p.student);
+  row("Kurs", p.course);
+  row("Usul", p.method);
+  row("Sana", p.paidAt.toLocaleString("ru-RU"));
+  if (p.cashier) row("Qabul qildi", p.cashier);
+  if (p.note) row("Izoh", p.note);
+  y -= 6;
+  page.drawLine({ start: { x: 20, y }, end: { x: width - 20, y }, thickness: 0.7, color: MUTED });
+  y -= 26;
+  page.drawText("JAMI", { x: 20, y, size: 13, font: bold, color: INK });
+  const total = `${p.amount.toLocaleString("ru-RU").replace(/\s/g, " ")} so'm`;
+  page.drawText(safe(total), { x: width - 20 - bold.widthOfTextAtSize(safe(total), 13), y, size: 13, font: bold, color: INK });
+  if (p.refunded) centered(page, "QAYTARILGAN", y - 34, bold, 16, rgb(0.85, 0.15, 0.2));
+  centered(page, "Rahmat! Chekni saqlab qo'ying.", 30, regular, 8, MUTED);
+  return doc.save();
+}
+
+/** O‘quvchi bilan shartnoma: tomonlar, kurs, narx, shartlar va imzo joylari. */
+export async function contractPdf(c: {
+  centerName: string;
+  centerAddress: string;
+  centerPhone: string;
+  number: string;
+  student: string;
+  studentPhone: string;
+  parent: string | null;
+  course: string;
+  monthlyPrice: number;
+  startDate: Date;
+  terms: string;
+}) {
+  const doc = await PDFDocument.create();
+  doc.setTitle(`Shartnoma ${c.number}`);
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  let page = doc.addPage([595, 842]);
+  const width = 595;
+  let y = 790;
+  const ensure = (need: number) => {
+    if (y - need < 60) {
+      page = doc.addPage([595, 842]);
+      y = 790;
+    }
+  };
+  centered(page, `TA'LIM XIZMATLARI SHARTNOMASI № ${c.number}`, y, bold, 15);
+  y -= 22;
+  centered(page, `${c.startDate.toLocaleDateString("ru-RU")}`, y, regular, 10, MUTED);
+  y -= 36;
+  const para = (text: string, size = 10.5, font = regular) => {
+    for (const line of wrapLines(text, font, size, width - 100)) {
+      ensure(16);
+      page.drawText(line, { x: 50, y, size, font, color: INK });
+      y -= size + 5;
+    }
+    y -= 6;
+  };
+  para(
+    `"${c.centerName}" (keyingi o'rinlarda — Markaz) bir tomondan va ${c.student}${c.parent ? ` (qonuniy vakili: ${c.parent})` : ""} ` +
+      `(keyingi o'rinlarda — O'quvchi) ikkinchi tomondan quyidagilar haqida shartnoma tuzdilar:`
+  );
+  para("1. Shartnoma predmeti", 11.5, bold);
+  para(`Markaz O'quvchiga "${c.course}" kursi bo'yicha ta'lim xizmatlarini ko'rsatadi, O'quvchi esa xizmat haqini o'z vaqtida to'laydi.`);
+  para("2. Xizmat narxi va to'lov tartibi", 11.5, bold);
+  para(`Oylik to'lov — ${c.monthlyPrice.toLocaleString("ru-RU")} so'm. To'lov har oy abonement tugashidan oldin amalga oshiriladi. To'lov cheki Markaz tizimida saqlanadi.`);
+  para("3. Shartlar", 11.5, bold);
+  para(c.terms);
+  ensure(140);
+  y -= 20;
+  page.drawText("Markaz:", { x: 50, y, size: 11, font: bold, color: INK });
+  page.drawText("O'quvchi / vakil:", { x: 320, y, size: 11, font: bold, color: INK });
+  y -= 18;
+  page.drawText(safe(c.centerName), { x: 50, y, size: 10, font: regular, color: INK });
+  page.drawText(safe(c.parent ?? c.student), { x: 320, y, size: 10, font: regular, color: INK });
+  y -= 14;
+  if (c.centerAddress) page.drawText(safe(c.centerAddress), { x: 50, y, size: 9, font: regular, color: MUTED });
+  page.drawText(safe(c.studentPhone), { x: 320, y, size: 9, font: regular, color: MUTED });
+  y -= 14;
+  if (c.centerPhone) page.drawText(safe(c.centerPhone), { x: 50, y, size: 9, font: regular, color: MUTED });
+  y -= 40;
+  page.drawText("Imzo: ____________________", { x: 50, y, size: 10, font: regular, color: INK });
+  page.drawText("Imzo: ____________________", { x: 320, y, size: 10, font: regular, color: INK });
+  return doc.save();
+}
+
+export const DEFAULT_CONTRACT_TERMS =
+  "3.1. Darslar guruh jadvali bo'yicha o'tkaziladi; jadval o'zgarsa, O'quvchi ilova orqali xabardor qilinadi.\n" +
+  "3.2. Uzrli sabab bilan (kasallik, safar) abonement Markaz roziligi bilan muzlatilishi mumkin.\n" +
+  "3.3. O'quvchi aybi bilan qoldirilgan darslar uchun to'lov qaytarilmaydi.\n" +
+  "3.4. Markaz aybi bilan o'tmagan darslar qayta o'tiladi yoki keyingi oy hisobiga o'tkaziladi.\n" +
+  "3.5. Shartnoma imzolangan kundan kuchga kiradi va kurs tugaguncha amal qiladi.";

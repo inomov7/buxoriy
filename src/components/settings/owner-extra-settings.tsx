@@ -17,6 +17,7 @@ export function OwnerExtraSettings() {
       <SecurityCard />
       <RemindersCard />
       <DiscountsCard />
+      <ContractCard />
       <ExportCard />
       <TelephonyCard />
     </div>
@@ -776,5 +777,45 @@ function PlanChanger() {
         </p>
       )}
     </div>
+  );
+}
+
+/** Shartnoma shartlari: o‘quvchi shartnomasi PDF'idagi "Shartlar" bo‘limi. */
+function ContractCard() {
+  const toast = useStableToast();
+  const [terms, setTerms] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ contractTerms: string | null }>("/api/v1/owner/settings")
+      .then((s) => setTerms(s.contractTerms ?? ""))
+      .catch((e) => toast.error(errText(e)));
+  }, [toast]);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/api/v1/owner/settings", { method: "PUT", json: { contractTerms: terms ?? "" } });
+      toast.success("Shartnoma shartlari saqlandi");
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title="Shartnoma" icon={<FileSpreadsheet className="w-4 h-4 text-sky-500" />}>
+      {terms === null ? (
+        <Loader2 className="w-5 h-5 animate-spin" />
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-[hsl(var(--muted-foreground))]">
+            O‘quvchi kartochkasidagi «Shartnoma (PDF)» shu shartlar bilan tuziladi. Bo‘sh qoldirilsa — standart shartlar.
+          </p>
+          <textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={6} placeholder="3.1. Darslar guruh jadvali bo‘yicha o‘tkaziladi..." className={cn(inputCls, "h-auto py-2")} />
+          <button onClick={save} disabled={busy} className={btnPrimary}>
+            {busy && <Loader2 className="w-4 h-4 animate-spin" />} Saqlash
+          </button>
+        </div>
+      )}
+    </Panel>
   );
 }

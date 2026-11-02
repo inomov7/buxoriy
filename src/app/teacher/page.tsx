@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
+import { MyPerformance } from "@/components/analytics/my-performance";
 import {
   BookOpen,
   Layers,
@@ -165,6 +166,8 @@ export default function TeacherDashboard() {
           iconBg="bg-orange-100 dark:bg-orange-900/30"
         />
       </div>
+
+      <MyPerformance />
 
       {/* Today's Schedule & Groups */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

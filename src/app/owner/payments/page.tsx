@@ -187,6 +187,19 @@ export default function PaymentsPage() {
     return matchesSearch && p.method === methodFilter;
   });
 
+  // Chekni o‘quvchi/ota-onaga yuborish: Telegram'da PDF, xohlansa SMS
+  const sendReceipt = async (p: PaymentData) => {
+    const sms = confirm("Chek SMS'da ham yuborilsinmi? (Bekor — faqat Telegram)");
+    const res = await fetch(`/api/v1/owner/receipts/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sms }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return toast.error(data.error || "Yuborib bo'lmadi");
+    toast.success(
+      data.telegram || data.sms === "SENT"
+        ? `Yuborildi: Telegram ${data.telegram} ta${data.sms === "SENT" ? ", SMS" : ""}`
+        : "Yuborilmadi: o'quvchi Telegram'ni ulamagan va SMS yuborilmadi"
+    );
+  };
+
   // Qaytarish: sabab so‘raladi, abonement shu to‘lovga mos kunlarga qisqaradi
   const refundPayment = async (p: PaymentData) => {
     const reason = prompt(`${p.studentName} — ${p.amount.toLocaleString("ru-RU")} so'm qaytarilsinmi? Sababini yozing:`);
@@ -399,6 +412,14 @@ export default function PaymentsPage() {
                     {p.paidAt}
                   </td>
                   <td className="px-6 py-4 text-right">
+                    <a href={`/api/v1/owner/receipts/${p.id}`} target="_blank" rel="noreferrer" className="text-xs text-[hsl(var(--primary))] hover:underline mr-3">
+                      Chek
+                    </a>
+                    {p.status === "PAID" && (
+                      <button onClick={() => sendReceipt(p)} className="text-xs text-[hsl(var(--primary))] hover:underline mr-3">
+                        Yuborish
+                      </button>
+                    )}
                     {p.status === "PAID" && (
                       <button onClick={() => refundPayment(p)} className="text-xs text-rose-600 hover:underline">
                         Qaytarish

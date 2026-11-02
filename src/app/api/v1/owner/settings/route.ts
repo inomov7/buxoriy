@@ -31,6 +31,7 @@ export async function PUT(req: NextRequest) {
   if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.email))) {
     return NextResponse.json({ error: "Email noto'g'ri" }, { status: 400 });
   }
+  if (typeof body.contractTerms === "string") data.contractTerms = body.contractTerms.trim().slice(0, 5000);
   if (body.siblingDiscountPercent !== undefined) {
     const pct = Number(body.siblingDiscountPercent);
     if (!Number.isInteger(pct) || pct < 0 || pct > 50) {

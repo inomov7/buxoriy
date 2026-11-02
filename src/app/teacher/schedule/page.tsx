@@ -21,6 +21,9 @@ interface ScheduleSlot {
   studentsCount: number;
   isToday?: boolean;
   isLiveNow?: boolean;
+  /** Jadval o‘zgarishi (bekor, ko‘chirish, o‘rinbosarlik) */
+  note?: string;
+  kind?: "CANCEL" | "MOVE" | "SUBSTITUTE";
 }
 
 const weekDays = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
@@ -144,11 +147,16 @@ export default function SchedulePage() {
                     <DoorOpen className="w-3.5 h-3.5" />
                     {lesson.room}
                   </span>
-                  <span className="flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" />
-                    {lesson.studentsCount} nafar o&apos;quvchi
-                  </span>
+                  {!lesson.note && (
+                    <span className="flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" />
+                      {lesson.studentsCount} nafar o&apos;quvchi
+                    </span>
+                  )}
                 </div>
+                {lesson.note && (
+                  <p className={`mt-2 text-xs font-semibold ${lesson.kind === "CANCEL" ? "text-rose-600" : "text-amber-600"}`}>{lesson.note}</p>
+                )}
               </div>
 
               {/* Actions */}

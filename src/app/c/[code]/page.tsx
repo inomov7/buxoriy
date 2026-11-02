@@ -4,6 +4,9 @@ import { MapPin, Phone, Clock, Send } from "lucide-react";
 import { systemPrisma } from "@/lib/db";
 import { hexToHslTriplet } from "@/lib/brand";
 import { ApplyForm } from "@/components/public/apply-form";
+import { TrialBooking } from "@/components/public/trial-booking";
+import { trialSlots } from "@/lib/trial-slots";
+import { telegramLeadLink } from "@/lib/telegram";
 
 type Props = { params: Promise<{ code: string }> };
 
@@ -21,8 +24,15 @@ async function load(code: string) {
       orderBy: { name: "asc" },
     }),
   ]);
-  return { center, settings, courses };
+  const slots = await trialSlots(center.id);
+  const courseName = new Map(courses.map((c) => [c.id, c.name]));
+  const publicSlots = slots
+    .filter((s) => courseName.has(s.courseId))
+    .map((s) => ({ groupId: s.groupId, group: s.group, course: courseName.get(s.courseId)!, at: s.at, free: s.free }));
+  return { center, settings, courses, slots: publicSlots };
 }
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await load((await params).code);
@@ -37,7 +47,8 @@ const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
 export default async function CenterPublicPage({ params }: Props) {
   const data = await load((await params).code);
   if (!data) notFound();
-  const { center, settings, courses } = data;
+  const { center, settings, courses, slots } = data;
+  const tgLink = telegramLeadLink(center.code);
   const name = settings?.centerName || center.name;
   const brand = center.brandColor ? hexToHslTriplet(center.brandColor) : null;
 
@@ -117,6 +128,23 @@ export default async function CenterPublicPage({ params }: Props) {
           <h2 className="text-lg font-semibold mb-1">Kursga yozilish</h2>
           <p className="text-sm text-[hsl(var(--muted-foreground))] mb-4">Ma’lumotlaringizni qoldiring — administrator qo‘ng‘iroq qiladi.</p>
           <ApplyForm code={center.code} courses={courses.map((c) => c.name)} />
+          {tgLink && (
+            <a
+              href={tgLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 w-full h-11 rounded-xl border border-[hsl(var(--border))] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[hsl(var(--muted))]"
+            >
+              <Send className="w-4 h-4" /> Telegram orqali yozilish
+            </a>
+          )}
+          {slots.length > 0 && (
+            <div className="mt-6 pt-5 border-t border-[hsl(var(--border))]">
+              <h2 className="text-lg font-semibold mb-1">Bepul sinov darsi</h2>
+              <p className="text-sm text-[hsl(var(--muted-foreground))] mb-4">Qulay vaqtni tanlang va darsga keling.</p>
+              <TrialBooking code={center.code} slots={slots} />
+            </div>
+          )}
         </aside>
       </main>
 

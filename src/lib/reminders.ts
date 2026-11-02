@@ -11,6 +11,7 @@ import { monthKey, monthlyReport, reportSummaryText } from "@/lib/growth";
 import { monthlyReportPdf } from "@/lib/pdf";
 import { syncAllTelephony } from "@/lib/telephony";
 import { autoUnfreeze } from "@/lib/subscriptions";
+import { applyOverrides, loadOverrides } from "@/lib/overrides";
 import { processTrials } from "@/lib/trials";
 
 /**
@@ -56,8 +57,10 @@ export async function lessonReminders(now = new Date()) {
     },
   });
   let sent = 0;
+  const overrides = await loadOverrides(groups.map((g) => g.id), new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 2 * 86_400_000));
   for (const g of groups) {
-    const upcoming = scheduledOccurrences(g.schedules, now, 1).filter((at) => {
+    // Bekor qilingan dars eslatilmaydi, ko‘chirilgani — yangi vaqtida
+    const upcoming = applyOverrides(g.id, scheduledOccurrences(g.schedules, new Date(now.getTime() - 86_400_000), 3), overrides).map((l) => l.at).filter((at) => {
       const minutes = (at.getTime() - now.getTime()) / 60000;
       return minutes > 0 && minutes <= LEAD_MINUTES;
     });

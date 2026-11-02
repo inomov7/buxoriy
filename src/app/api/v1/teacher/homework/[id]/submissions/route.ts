@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { notifyUsers } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 
 export async function GET(
@@ -135,6 +136,10 @@ export async function GET(
         content: sub.content,
         answers: detailedAnswers,
         feedback: sub.feedback,
+        // Yozma vazifa: rasm va baholanganmi
+        submissionId: sub.id,
+        fileUrl: sub.fileUrl,
+        graded: !!sub.gradedAt,
       };
     });
 
@@ -185,4 +190,32 @@ export async function GET(
       { status: 500 }
     );
   }
+}
+
+/**
+ * Yozma vazifani baholash: { submissionId, grade: 0–100, feedback? } — o‘quvchiga bildirishnoma boradi.
+ */
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { session, error } = await authorize(["OWNER", "TEACHER"]);
+  if (error) return error;
+  const { id } = await params;
+  const homework = await prisma.homework.findUnique({ where: { id }, select: { id: true, title: true, groupId: true } });
+  if (!homework || !(await canAccessGroup(session, homework.groupId))) return forbidden();
+  const body = await req.json().catch(() => ({}));
+  const sub = await prisma.homeworkSubmission.findFirst({
+    where: { id: String(body.submissionId ?? ""), homeworkId: id },
+    select: { id: true, student: { select: { userId: true } } },
+  });
+  if (!sub) return NextResponse.json({ error: "Javob topilmadi" }, { status: 404 });
+  const grade = Math.round(Number(body.grade));
+  if (!Number.isInteger(grade) || grade < 0 || grade > 100) return NextResponse.json({ error: "Baho 0–100" }, { status: 400 });
+  const feedback = typeof body.feedback === "string" ? body.feedback.trim().slice(0, 1000) || null : null;
+  await prisma.homeworkSubmission.update({ where: { id: sub.id }, data: { grade, feedback, gradedAt: new Date() } });
+  void notifyUsers([sub.student.userId], {
+    type: "HOMEWORK",
+    title: "Vazifa baholandi",
+    body: `${homework.title}: ${grade}%${feedback ? ` — ${feedback}` : ""}`,
+    data: { screen: "quiz" },
+  }).catch(() => 0);
+  return NextResponse.json({ ok: true });
 }

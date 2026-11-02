@@ -3,6 +3,7 @@ import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 import { closeStaleVideoRooms } from "@/lib/livekit";
 import { scheduledOccurrences } from "@/lib/schedule";
+import { applyOverrides, loadOverrides } from "@/lib/overrides";
 
 export async function GET(req: NextRequest) {
   // Ustozi uzilib qolgan efirlar "jonli" bo'lib ko'rinmasin
@@ -77,24 +78,33 @@ export async function GET(req: NextRequest) {
     const groups = student.groupStudents
       .map((gs) => gs.group)
       .filter((g) => targetGroupIds.includes(g.id));
+    // Jadvaldagi o‘zgarishlar: bekor qilingan dars chiqmaydi, ko‘chirilgani yangi vaqtda, o‘rinbosar ustoz ismi bilan
+    const overrides = await loadOverrides(groups.map((g) => g.id), new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 15 * 86_400_000));
+    const subIds = [...new Set([...overrides.values()].map((o) => o.substituteTeacherId).filter((x): x is string => !!x))];
+    const subs = new Map(
+      (await prisma.teacher.findMany({ where: { id: { in: subIds } }, select: { id: true, user: { select: { firstName: true, lastName: true, avatar: true } } } })).map((t) => [t.id, t])
+    );
     const upcoming = groups.flatMap((g) =>
-      scheduledOccurrences(g.schedules, now, 14)
-        .filter((date) => date.getTime() + 90 * 60_000 > now.getTime())
-        .filter((date) => !lessons.some((l) => l.groupId === g.id && Math.abs(l.date.getTime() - date.getTime()) < 3 * 3600_000))
-        .map((date) => {
+      applyOverrides(g.id, scheduledOccurrences(g.schedules, new Date(now.getTime() - 86_400_000), 15), overrides)
+        .filter((l) => l.at.getTime() + 90 * 60_000 > now.getTime())
+        .filter((l) => !lessons.some((x) => x.groupId === g.id && Math.abs(x.date.getTime() - l.at.getTime()) < 3 * 3600_000))
+        .map((l) => {
+          const date = l.at;
           const isLive = videoRoomMap.has(g.id) && date.getTime() <= now.getTime() + 30 * 60_000;
+          const sub = l.substituteTeacherId ? subs.get(l.substituteTeacherId) : null;
           return {
             id: `scheduled-${g.id}-${date.getTime()}`,
             subject: g.course.name,
             group_id: g.id,
             group_name: g.name,
             teacher: {
-              id: g.teacher.id,
-              first_name: g.teacher.user.firstName,
-              last_name: g.teacher.user.lastName,
-              avatar_url: g.teacher.user.avatar,
+              id: sub?.id ?? g.teacher.id,
+              first_name: sub?.user.firstName ?? g.teacher.user.firstName,
+              last_name: sub ? `${sub.user.lastName} (o‘rinbosar)` : g.teacher.user.lastName,
+              avatar_url: sub?.user.avatar ?? g.teacher.user.avatar,
               subject: g.course.name,
             },
+            moved: l.moved,
             date_time: date.toISOString(),
             duration_minutes: 90,
             status: isLive ? "live" : "upcoming",

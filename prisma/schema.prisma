@@ -412,6 +412,7 @@ model Group {
   chatRoom   ChatRoom?
   videoRooms VideoRoom[]
   homeworks  Homework[]
+  overrides  LessonOverride[]
 
   @@index([courseId])
   @@index([teacherId])
@@ -982,6 +983,8 @@ model CenterSettings {
   pbxWssUrl               String?
   // Oilaviy chegirma (%): bir ota-ona raqamiga bog‘langan 2+ faol o‘quvchi bo‘lsa
   siblingDiscountPercent  Int       @default(0)
+  // Shartnoma shartlari (o‘quvchi shartnomasi PDF'iga kiradi; bo‘sh — standart matn)
+  contractTerms           String?
   updatedAt               DateTime  @updatedAt
 }
 
@@ -1653,4 +1656,159 @@ model SurveyResponse {
 
   @@unique([surveyId, userId])
   @@index([teacherId])
+}
+
+// ============================================
+// KASSA, IMTIHON, DARS O‘ZGARISHLARI, MARKETING, XAVF, YORDAM
+// ============================================
+
+// Kassa smenasi: kassir ochadi (boshlang‘ich naqd), yopadi (sanalgan naqd) — farq hisoblanadi
+model CashShift {
+  id           String    @id @default(cuid())
+  centerId     String?
+  openedById   String
+  openedAt     DateTime  @default(now())
+  openingCash  Int       @default(0)
+  closedById   String?
+  closedAt     DateTime?
+  countedCash  Int?
+  expectedCash Int?
+  note         String?
+
+  @@index([centerId, openedAt])
+}
+
+model Exam {
+  id          String   @id @default(cuid())
+  centerId    String?
+  groupId     String
+  title       String
+  date        DateTime
+  maxScore    Int      @default(100)
+  passScore   Int      @default(60)
+  createdById String
+  createdAt   DateTime @default(now())
+
+  results ExamResult[]
+
+  @@index([centerId, date])
+  @@index([groupId])
+}
+
+model ExamResult {
+  id        String   @id @default(cuid())
+  examId    String
+  studentId String
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, studentId])
+  @@index([studentId])
+}
+
+enum OverrideKind {
+  CANCEL
+  MOVE
+  SUBSTITUTE
+}
+
+// Jadvaldagi bitta darsga o‘zgarish: bekor, boshqa vaqtga ko‘chirish yoki o‘rinbosar ustoz
+model LessonOverride {
+  id                  String       @id @default(cuid())
+  groupId             String
+  // Asl dars sanasi (YYYY-MM-DD, markaz vaqti)
+  date                String
+  kind                OverrideKind
+  newStart            DateTime?
+  newEnd              DateTime?
+  substituteTeacherId String?
+  reason              String?
+  createdById         String
+  createdAt           DateTime     @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, date])
+  @@index([substituteTeacherId])
+}
+
+// Telegram bot orqali ariza: /start lead_KOD → kontakt yuborilguncha qaysi markaz ekanini eslab turadi
+model TelegramLeadSession {
+  chatId    String   @id
+  centerId  String
+  createdAt DateTime @default(now())
+}
+
+// Marketing xarajati: oy va lead manbasi bo‘yicha
+model MarketingSpend {
+  id       String     @id @default(cuid())
+  centerId String?
+  month    String
+  source   LeadSource
+  amount   Int
+  note     String?
+
+  @@unique([centerId, month, source])
+}
+
+enum FollowUpStatus {
+  OPEN
+  DONE
+}
+
+// Ketish xavfi bo‘yicha operator vazifasi
+model StudentFollowUp {
+  id          String         @id @default(cuid())
+  centerId    String?
+  studentId   String
+  reason      String
+  riskScore   Int
+  status      FollowUpStatus @default(OPEN)
+  note        String?
+  createdById String
+  doneById    String?
+  createdAt   DateTime       @default(now())
+  doneAt      DateTime?
+
+  @@index([centerId, status])
+  @@index([studentId])
+}
+
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+// Markaz (super admin) ↔ platforma (Creator) yordam so‘rovlari
+model SupportTicket {
+  id          String       @id @default(cuid())
+  centerId    String
+  createdById String
+  subject     String
+  status      TicketStatus @default(OPEN)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([centerId, status])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id          String   @id @default(cuid())
+  ticketId    String
+  authorId    String
+  fromCreator Boolean  @default(false)
+  text        String
+  createdAt   DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
 }

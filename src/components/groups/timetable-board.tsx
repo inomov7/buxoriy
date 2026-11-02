@@ -5,6 +5,7 @@ import { CalendarDays, DoorOpen, Loader2, Plus, Trash2, AlertTriangle } from "lu
 import { cn } from "@/lib/utils";
 import { api, errText, Panel, btnPrimary, inputCls, useStableToast } from "@/components/growth/common";
 import { PageHeader } from "@/components/shared/page-header";
+import { LessonChanges } from "./lesson-changes";
 
 const DAYS = [
   ["MONDAY", "Dushanba"],
@@ -161,6 +162,8 @@ export function TimetableBoard() {
           </div>
         )}
       </Panel>
+
+      <LessonChanges groups={[...new Map((data?.lessons ?? []).map((l) => [l.groupId, { id: l.groupId, name: l.group }])).values()]} onChanged={load} />
 
       <Panel title="Xonalar" icon={<DoorOpen className="w-4 h-4 text-emerald-500" />}>
         <form onSubmit={addRoom} className="flex flex-wrap gap-2 mb-4">

@@ -35,6 +35,11 @@ export const ROOT_MODELS = new Set<string>([
   "Room",
   "WaitlistEntry",
   "Survey",
+  "CashShift",
+  "Exam",
+  "MarketingSpend",
+  "StudentFollowUp",
+  "SupportTicket",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;
@@ -46,6 +51,9 @@ const viaGroup: Filter = (c) => ({ group: { course: { centerId: c } } });
 const CHILD_PATHS: Record<string, Filter> = {
   CourseTariff: (c) => ({ course: { centerId: c } }),
   SurveyResponse: (c) => ({ survey: { centerId: c } }),
+  ExamResult: (c) => ({ exam: { centerId: c } }),
+  SupportMessage: (c) => ({ ticket: { centerId: c } }),
+  LessonOverride: viaGroup,
   UserSession: viaUser,
   Teacher: viaUser,
   Student: viaUser,

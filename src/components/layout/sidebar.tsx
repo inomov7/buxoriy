@@ -17,6 +17,10 @@ import {
   BarChart3,
   MessageSquare,
   Megaphone,
+  ShieldAlert,
+  FileSpreadsheet,
+  Award,
+  LifeBuoy,
   ScrollText,
   Settings,
   PhoneCall,
@@ -50,7 +54,7 @@ import {
   DatabaseBackup,
   PiggyBank,
   HandCoins,
-  MapPinned, UserCog, AlertTriangle, Hourglass, CalendarDays } from "lucide-react";
+  MapPinned, UserCog, AlertTriangle, Hourglass, CalendarDays, FileCheck2 } from "lucide-react";
 
 interface NavItem {
   title: string;
@@ -75,6 +79,7 @@ interface SidebarProps {
 const creatorNavItems: NavItem[] = [
   { title: "Markazlar", href: "/creator", icon: <Building2 className="w-5 h-5" /> },
   { title: "Moliya", href: "/creator/billing", icon: <Wallet className="w-5 h-5" /> },
+  { title: "Yordam so‘rovlari", href: "/creator/support", icon: <LifeBuoy className="w-5 h-5" /> },
   { title: "Tizim", href: "/creator/system", icon: <DatabaseBackup className="w-5 h-5" /> },
 ];
 
@@ -85,6 +90,7 @@ const ownerNavItems: NavItem[] = [
   { title: "Xodimlar va rollar", href: "/owner/staff", icon: <UserCog className="w-5 h-5" /> },
   { title: "Guruhlar", href: "/owner/groups", icon: <Layers className="w-5 h-5" /> },
   { title: "Dars jadvali", href: "/owner/timetable", icon: <CalendarDays className="w-5 h-5" /> },
+  { title: "Imtihonlar", href: "/owner/exams", icon: <FileCheck2 className="w-5 h-5" /> },
   { title: "Kutish ro‘yxati", href: "/owner/waitlist", icon: <Hourglass className="w-5 h-5" /> },
   { title: "Kurslar", href: "/owner/courses", icon: <BookOpen className="w-5 h-5" /> },
   { title: "Reyting", href: "/owner/leaderboard", icon: <Trophy className="w-5 h-5" /> },
@@ -92,21 +98,27 @@ const ownerNavItems: NavItem[] = [
   { title: "So'z kartochkalari", href: "/owner/flashcards", icon: <Layers3 className="w-5 h-5" /> },
   { title: "Shaxsiy xabarlar", href: "/owner/messages", icon: <Mail className="w-5 h-5" /> },
   { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
+  { title: "Marketing", href: "/owner/marketing", icon: <Megaphone className="w-5 h-5" /> },
+  { title: "Ketish xavfi", href: "/owner/churn", icon: <ShieldAlert className="w-5 h-5" /> },
   { title: "Qo‘ng‘iroqlar", href: "/owner/calls", icon: <PhoneCall className="w-5 h-5" /> },
   { title: "Takliflar va promo", href: "/owner/promo", icon: <Gift className="w-5 h-5" /> },
   { title: "To'lovlar", href: "/owner/payments", icon: <CreditCard className="w-5 h-5" /> },
   { title: "Qarzdorlar", href: "/owner/debtors", icon: <AlertTriangle className="w-5 h-5" /> },
+  { title: "Kassa", href: "/owner/cashbox", icon: <Wallet className="w-5 h-5" /> },
   { title: "Moliya", href: "/owner/finance", icon: <PiggyBank className="w-5 h-5" /> },
   { title: "Ustozlar oyligi", href: "/owner/salaries", icon: <HandCoins className="w-5 h-5" /> },
   { title: "Filiallar", href: "/owner/branches", icon: <MapPinned className="w-5 h-5" /> },
   { title: "Abonementlar", href: "/owner/subscriptions", icon: <CalendarClock className="w-5 h-5" /> },
   { title: "Statistika", href: "/owner/statistics", icon: <BarChart3 className="w-5 h-5" /> },
+  { title: "Hisobotlar", href: "/owner/reports", icon: <FileSpreadsheet className="w-5 h-5" /> },
+  { title: "Ustozlar samaradorligi", href: "/owner/teacher-performance", icon: <Award className="w-5 h-5" /> },
   { title: "Chat monitoring", href: "/owner/chat-monitoring", icon: <MessageSquare className="w-5 h-5" /> },
   { title: "E'lonlar va SMS", href: "/owner/announcements", icon: <Megaphone className="w-5 h-5" /> },
   { title: "So‘rovnomalar", href: "/owner/surveys", icon: <ClipboardCheck className="w-5 h-5" /> },
   { title: "Faoliyat tarixi", href: "/owner/audit-logs", icon: <ScrollText className="w-5 h-5" /> },
   { title: "Sessiyalar", href: "/owner/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
   { title: "Sozlamalar", href: "/owner/settings", icon: <Settings className="w-5 h-5" /> },
+  { title: "Yordam", href: "/owner/support", icon: <LifeBuoy className="w-5 h-5" /> },
 ];
 
 const callCenterNavItems: NavItem[] = [
@@ -114,6 +126,7 @@ const callCenterNavItems: NavItem[] = [
   { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
   { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
   { title: "Qarzdorlar", href: "/call-center/debtors", icon: <AlertTriangle className="w-5 h-5" /> },
+  { title: "Ketish xavfi", href: "/call-center/churn", icon: <ShieldAlert className="w-5 h-5" /> },
   { title: "Kutish ro‘yxati", href: "/call-center/waitlist", icon: <Hourglass className="w-5 h-5" /> },
   { title: "Qo‘ng‘iroqlar", href: "/call-center/calls", icon: <PhoneCall className="w-5 h-5" /> },
   { title: "O'quvchilar", href: "/call-center/students", icon: <Users className="w-5 h-5" /> },
@@ -130,6 +143,7 @@ const teacherNavItems: NavItem[] = [
   { title: "Dars jadvali", href: "/teacher/schedule", icon: <Calendar className="w-5 h-5" /> },
   { title: "Davomat", href: "/teacher/attendance", icon: <ClipboardCheck className="w-5 h-5" /> },
   { title: "Baholar", href: "/teacher/grades", icon: <Star className="w-5 h-5" /> },
+  { title: "Imtihonlar", href: "/teacher/exams", icon: <FileCheck2 className="w-5 h-5" /> },
   { title: "Video darslar", href: "/teacher/video-lessons", icon: <Video className="w-5 h-5" /> },
   { title: "Chat", href: "/teacher/chat", icon: <MessageCircle className="w-5 h-5" /> },
   { title: "Shaxsiy xabarlar", href: "/teacher/messages", icon: <Mail className="w-5 h-5" /> },

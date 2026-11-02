@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMobileStudent } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/db";
 import { closeStaleVideoRooms } from "@/lib/livekit";
-import { nextScheduledLesson } from "@/lib/schedule";
+import { scheduledOccurrences } from "@/lib/schedule";
+import { applyOverrides, loadOverrides } from "@/lib/overrides";
 
 export async function GET(req: NextRequest) {
   // Ustozi uzilib qolgan efirlar "jonli" bo'lib ko'rinmasin
@@ -64,7 +65,16 @@ export async function GET(req: NextRequest) {
         })
       : null;
 
-    const scheduledDate = group ? nextScheduledLesson(group.schedules) : null;
+    // Keyingi dars — jadval o‘zgarishlari (bekor/ko‘chirish) hisobga olinadi
+    let scheduledDate: Date | null = null;
+    if (group) {
+      const now = new Date();
+      const ovr = await loadOverrides([group.id], new Date(now.getTime() - 86_400_000), new Date(now.getTime() + 15 * 86_400_000));
+      scheduledDate =
+        applyOverrides(group.id, scheduledOccurrences(group.schedules, new Date(now.getTime() - 86_400_000), 15), ovr)
+          .map((l) => l.at)
+          .find((at) => at.getTime() + 90 * 60_000 > now.getTime()) ?? null;
+    }
     const nextLessonDate =
       nextLessonRecord && (!scheduledDate || nextLessonRecord.date <= scheduledDate)
         ? nextLessonRecord.date

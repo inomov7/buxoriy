@@ -71,6 +71,9 @@ interface StudentSubmissionResult {
     isCorrect: boolean;
   }>;
   feedback?: string | null;
+  submissionId?: string;
+  fileUrl?: string | null;
+  graded?: boolean;
 }
 
 export default function HomeworkPage() {
@@ -224,6 +227,22 @@ export default function HomeworkPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // Yozma vazifani baholash (0–100) va izoh — o‘quvchiga bildirishnoma boradi
+  const gradeWritten = async (student: StudentSubmissionResult) => {
+    if (!selectedTaskForResults || !student.submissionId) return;
+    const grade = prompt(`${student.name} — baho (0–100):`, student.graded ? String(student.percent) : "");
+    if (grade === null || grade.trim() === "") return;
+    const feedback = prompt("Izoh (ixtiyoriy):", student.feedback ?? "") ?? "";
+    const res = await fetch(`/api/v1/teacher/homework/${selectedTaskForResults.id}/submissions`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ submissionId: student.submissionId, grade: Number(grade), feedback }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return alert(data.error || "Saqlab bo‘lmadi");
+    openResultsModal(selectedTaskForResults);
   };
 
   const openResultsModal = async (task: HomeworkTask) => {
@@ -860,7 +879,17 @@ export default function HomeworkPage() {
                             </td>
 
                             <td className="px-4 py-3">
-                              {isSubmitted ? (
+                              {isSubmitted && student.answers.length === 0 ? (
+                                <div className="space-y-1 max-w-xs">
+                                  {student.content && <p className="text-xs line-clamp-3">{student.content}</p>}
+                                  {student.fileUrl && (
+                                    <a href={student.fileUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 hover:underline">
+                                      Rasmni ochish
+                                    </a>
+                                  )}
+                                  {student.feedback && <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Izoh: {student.feedback}</p>}
+                                </div>
+                              ) : isSubmitted ? (
                                 <div className="space-y-1">
                                   <span className="font-bold text-[hsl(var(--foreground))]">
                                     {student.score} / {student.maxScore} ta to&apos;g&apos;ri
@@ -884,7 +913,9 @@ export default function HomeworkPage() {
                             </td>
 
                             <td className="px-4 py-3 text-center font-bold">
-                              {isSubmitted ? (
+                              {isSubmitted && student.answers.length === 0 && !student.graded ? (
+                                <span className="text-[11px] text-amber-600">Baholanmagan</span>
+                              ) : isSubmitted ? (
                                 <span
                                   className={
                                     student.percent >= 80
@@ -902,7 +933,14 @@ export default function HomeworkPage() {
                             </td>
 
                             <td className="px-4 py-3 text-right">
-                              {isSubmitted ? (
+                              {isSubmitted && student.answers.length === 0 ? (
+                                <button
+                                  onClick={() => gradeWritten(student)}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 font-bold text-xs cursor-pointer"
+                                >
+                                  {student.graded ? "Bahoni o‘zgartirish" : "Baholash"}
+                                </button>
+                              ) : isSubmitted ? (
                                 <button
                                   onClick={() => setViewingStudentAnswers(student)}
                                   className="px-3 py-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 font-bold text-xs inline-flex items-center gap-1 cursor-pointer transition-colors"

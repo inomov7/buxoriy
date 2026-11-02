@@ -480,6 +480,14 @@ export function StudentAccountModal({
 
             <ParentAccess studentId={studentId} />
             <StudentDiscount studentId={studentId} />
+            <a
+              href={`/api/v1/owner/contracts/${studentId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-center h-10 leading-10 rounded-xl border border-[hsl(var(--border))] text-sm font-medium hover:bg-[hsl(var(--muted))]"
+            >
+              Shartnoma (PDF)
+            </a>
 
             <p className="flex items-start gap-1.5 text-[11px] text-[hsl(var(--muted-foreground))]">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-px" />
