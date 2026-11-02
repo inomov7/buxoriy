@@ -50,3 +50,6 @@ backups/*.dump
 /uploads/
 /scratch/
 !.env.example
+
+# lokal sinov cookie fayllari (sessiya tokeni bo‘lishi mumkin)
+cookies.txt

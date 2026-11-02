@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { prisma, systemPrisma } from "@/lib/db";
+import { liveGuestKeyValid } from "@/lib/live-guest";
 import { canAccessGroup } from "@/lib/api-auth";
 import {
   createLivekitToken,
@@ -11,9 +12,10 @@ import {
 
 /**
  * Xodimlar (OWNER / TEACHER) — o'z guruhi xonasiga istalgan vaqtda.
- * Mehmon (ulashilgan /student/live havolasi) — faqat hozir efirda bo'lgan xonaga.
+ * Mehmon (ulashilgan /student/live havolasi) — faqat hozir efirda bo'lgan xonaga va faqat
+ * ustoz bergan kalit (`key`) bilan: xona nomini bilish yetarli emas.
  */
-async function handle(room: string | null, username: string | null) {
+async function handle(room: string | null, username: string | null, key: string | null) {
   try {
     if (!room) {
       return NextResponse.json({ error: "Xona nomi (room) ko'rsatilmadi" }, { status: 400 });
@@ -30,6 +32,12 @@ async function handle(room: string | null, username: string | null) {
     let isStaff = false;
 
     if (session && (session.role === "OWNER" || session.role === "TEACHER")) {
+      // LiveKit xona nomlari umumiy — boshqa markazning efirdagi xonasiga token berilmaydi
+      const foreign = await systemPrisma.videoRoom.findFirst({
+        where: { livekitRoom: room, endedAt: null, NOT: { centerId: session.centerId ?? undefined } },
+        select: { id: true },
+      });
+      if (foreign) return NextResponse.json({ error: "Bu xonaga kirish huquqingiz yo'q" }, { status: 403 });
       if (session.role === "TEACHER") {
         const group = await prisma.group.findFirst({
           where: { OR: [{ name: room }, { id: room }] },
@@ -50,6 +58,9 @@ async function handle(room: string | null, username: string | null) {
       if (!activeRoom) {
         return NextResponse.json({ error: "Ustoz hali efirni boshlamadi" }, { status: 403 });
       }
+      if (!liveGuestKeyValid(activeRoom.id, key)) {
+        return NextResponse.json({ error: "Havola noto‘g‘ri yoki eskirgan — ustozdan yangi havola so‘rang" }, { status: 403 });
+      }
       identity = `guest-${crypto.randomUUID()}`;
       name = sanitizeDisplayName(username, `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
     }
@@ -67,11 +78,11 @@ async function handle(room: string | null, username: string | null) {
 
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
-  return handle(params.get("room"), params.get("username"));
+  return handle(params.get("room"), params.get("username"), params.get("key"));
 }
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const params = req.nextUrl.searchParams;
-  return handle(body.room || params.get("room"), body.username || params.get("username"));
+  return handle(body.room || params.get("room"), body.username || params.get("username"), body.key || params.get("key"));
 }

@@ -278,6 +278,7 @@ export default function StudentLivePage({
             <LiveClassroom
               roomName={decodedRoom}
               userName={studentName}
+              guestKey={searchParams.get("k") ?? undefined}
               isTeacher={false}
               onLeave={() => {
                 if (window.history.length > 1) {

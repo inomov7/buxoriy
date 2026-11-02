@@ -123,16 +123,19 @@ export default function LiveRoomPage({
     }
   }, [endStream, router]);
 
-  // Copy link functions
-  const studentJoinUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/student/live/${encodeURIComponent(decodedRoom)}`
-      : "";
-
-  const handleCopyStudentLink = () => {
-    navigator.clipboard.writeText(studentJoinUrl);
-    setStudentCopied(true);
-    setTimeout(() => setStudentCopied(false), 2500);
+  // Mehmon havolasi: efir uchun maxsus kalit bilan (xona nomini bilgan begona kira olmaydi)
+  const handleCopyStudentLink = async () => {
+    try {
+      const res = await fetch(`/api/v1/livekit/guest-link?room=${encodeURIComponent(decodedRoom)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.key) throw new Error(data.error || "Havola olinmadi");
+      const url = `${window.location.origin}/student/live/${encodeURIComponent(decodedRoom)}?k=${encodeURIComponent(data.key)}`;
+      await navigator.clipboard.writeText(url);
+      setStudentCopied(true);
+      setTimeout(() => setStudentCopied(false), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Havola olinmadi");
+    }
   };
 
   return (

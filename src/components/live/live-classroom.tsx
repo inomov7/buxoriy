@@ -53,11 +53,13 @@ import { PresentationLauncher, PresentationStage, usePresentation } from "./pres
 interface LiveClassroomProps {
   roomName: string;
   userName?: string;
+  /** Mehmon havolasidagi kalit (ustoz ulashgan) */
+  guestKey?: string;
   onLeave?: () => void;
   isTeacher?: boolean;
 }
 
-export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }: LiveClassroomProps) {
+export function LiveClassroom({ roomName, userName, guestKey, onLeave, isTeacher = true }: LiveClassroomProps) {
   const [token, setToken] = useState<string>("");
   const [wsUrl, setWsUrl] = useState<string>("");
   const [error, setError] = useState<string>("");
@@ -96,6 +98,7 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
         const query = new URLSearchParams({
           room: roomName,
           ...(userName ? { username: userName } : {}),
+          ...(guestKey ? { key: guestKey } : {}),
         });
 
         const res = await fetch(`/api/v1/livekit/token?${query.toString()}`);
@@ -130,7 +133,7 @@ export function LiveClassroom({ roomName, userName, onLeave, isTeacher = true }:
     return () => {
       isMounted = false;
     };
-  }, [roomName, userName, reloadKey]);
+  }, [roomName, userName, guestKey, reloadKey]);
 
   if (isLoading) {
     return (
