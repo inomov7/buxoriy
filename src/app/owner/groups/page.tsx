@@ -247,7 +247,9 @@ export default function GroupsPage() {
 
         setStudentMsg({
           type: "success",
-          text: `O'quvchi (${data.studentName || studentPhone}) muvaffaqiyatli ${addStudentGroup.name} guruhiga biriktirildi!`,
+          text: data.pending
+            ? `So‘rov yuborildi: ${data.studentName || studentPhone} — ${addStudentGroup.name} ustozi tasdiqlagach guruhga qo‘shiladi`
+            : `O'quvchi (${data.studentName || studentPhone}) muvaffaqiyatli ${addStudentGroup.name} guruhiga biriktirildi!`,
         });
 
         fetchGroups();

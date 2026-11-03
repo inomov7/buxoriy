@@ -1,3 +1,4 @@
+import { createJoinRequest, JoinRequestError, needsTeacherApproval } from "@/lib/join-requests";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -169,6 +170,27 @@ export async function POST(
       student = await prisma.student.create({
         data: { userId: user.id },
       });
+    }
+
+    // Operator / cheklangan xodim — ustoz tasdiqlagandan keyin qo‘shiladi
+    if (await needsTeacherApproval(session)) {
+      try {
+        await createJoinRequest(session, groupId, student.id, typeof body.note === "string" ? body.note : null);
+      } catch (e) {
+        if (e instanceof JoinRequestError) return NextResponse.json({ error: e.message }, { status: e.status });
+        throw e;
+      }
+      return NextResponse.json({
+        success: true,
+        pending: true,
+        studentId: student.id,
+        studentName: `${user.firstName} ${user.lastName}`,
+        phone: user.phone,
+        login: user.phone,
+        password: finalPassword,
+        isNewUser,
+        message: `So‘rov ${group.name} guruhi ustoziga yuborildi — tasdiqlagach o‘quvchi qo‘shiladi`,
+      }, { status: 202 });
     }
 
     // Allaqachon guruhda mavjudligini tekshirish

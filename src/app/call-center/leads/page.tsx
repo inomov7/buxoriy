@@ -409,7 +409,18 @@ export default function CallCenterLeadsPage() {
     password: string;
     smsStatus: string;
     smsMessage: string;
+    groupRequest: string | null;
   } | null>(null);
+  // Guruh tanlansa — ustozga tasdiqlash so‘rovi ketadi (tasdiqlagach o‘quvchi guruhga qo‘shiladi)
+  const [groupOptions, setGroupOptions] = useState<{ id: string; name: string; course: string; teacher: string; free: number }[]>([]);
+  const [chosenGroup, setChosenGroup] = useState("");
+  const [groupNote, setGroupNote] = useState("");
+  useEffect(() => {
+    fetch("/api/v1/staff/join-requests?groups=1")
+      .then((r) => (r.ok ? r.json() : { groups: [] }))
+      .then((d) => setGroupOptions(d.groups ?? []))
+      .catch(() => setGroupOptions([]));
+  }, []);
   const [copiedLogin, setCopiedLogin] = useState(false);
   const [copiedPass, setCopiedPass] = useState(false);
 
@@ -595,7 +606,7 @@ export default function CallCenterLeadsPage() {
       const res = await fetch(`/api/v1/call-center/leads/${selectedDetailLead.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: chosenPassword }),
+        body: JSON.stringify({ password: chosenPassword, groupId: chosenGroup || undefined, note: groupNote || undefined }),
       });
 
       const data = await res.json();
@@ -605,7 +616,10 @@ export default function CallCenterLeadsPage() {
           password: data.password,
           smsStatus: data.smsStatus || "failed",
           smsMessage: data.smsMessage || "",
+          groupRequest: data.groupRequest ?? null,
         });
+        setChosenGroup("");
+        setGroupNote("");
         setLeads((prev) =>
           prev.map((l) =>
             l.id === selectedDetailLead.id ? { ...l, status: "REGISTERED" as LeadStatus } : l
@@ -2539,6 +2553,19 @@ export default function CallCenterLeadsPage() {
                     <div className="text-[11px] text-[hsl(var(--muted-foreground))] bg-[hsl(var(--card))]/60 p-2 rounded-lg border border-[hsl(var(--border))]">
                       📲 <b>SMS matni:</b> {convertResult.smsMessage}
                     </div>
+                    {convertResult.groupRequest && (
+                      <div
+                        className={`text-[11px] p-2 rounded-lg border ${
+                          convertResult.groupRequest === "pending"
+                            ? "bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-300"
+                            : "bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-300"
+                        }`}
+                      >
+                        {convertResult.groupRequest === "pending"
+                          ? "⏳ Guruhga qo‘shish so‘rovi ustozga yuborildi — ustoz tasdiqlagach o‘quvchi guruhga qo‘shiladi. Holatini «Guruh so‘rovlari» bo‘limida ko‘ring."
+                          : `Guruh so‘rovi yuborilmadi: ${convertResult.groupRequest}`}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -2576,6 +2603,35 @@ export default function CallCenterLeadsPage() {
                         ))}
                       </div>
                     </div>
+
+                    {groupOptions.length > 0 && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[hsl(var(--foreground))] block">
+                          Guruh (ixtiyoriy) — ustoz tasdiqlagach qo‘shiladi
+                          <select
+                            value={chosenGroup}
+                            onChange={(e) => setChosenGroup(e.target.value)}
+                            className="mt-1 w-full h-9 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-xs font-normal"
+                          >
+                            <option value="">Hozircha guruhsiz</option>
+                            {groupOptions.map((g) => (
+                              <option key={g.id} value={g.id} disabled={g.free <= 0}>
+                                {g.name} · {g.teacher} · {g.free > 0 ? `${g.free} joy` : "joy yo‘q"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {chosenGroup && (
+                          <input
+                            value={groupNote}
+                            onChange={(e) => setGroupNote(e.target.value)}
+                            maxLength={300}
+                            placeholder="Ustozga izoh: masalan, 1 oylik to‘lov qildi, darajasi A1"
+                            className="w-full h-9 px-2.5 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-xs"
+                          />
+                        )}
+                      </div>
+                    )}
 
                     <div className="p-2.5 rounded-xl bg-[hsl(var(--background))] border border-[hsl(var(--border))] text-[11px] text-[hsl(var(--muted-foreground))] space-y-1">
                       <div className="font-semibold text-[hsl(var(--foreground))] flex items-center gap-1">

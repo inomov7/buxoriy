@@ -22,6 +22,7 @@ interface Result {
   created: number;
   updated: number;
   skipped: number;
+  pending?: number;
   credentials: { name: string; phone: string; password: string; parentPhone?: string; parentPassword?: string }[];
   errors: { line: number; error: string }[];
 }
@@ -94,6 +95,7 @@ export function StudentImportModal({ onClose, onDone }: { onClose: () => void; o
               <CheckCircle2 className="w-6 h-6" />
               <div className="text-sm">
                 <b>{result.created}</b> ta yangi o‘quvchi, <b>{result.updated}</b> ta yangilandi, <b>{result.skipped}</b> ta o‘tkazib yuborildi
+                {result.pending ? <>, <b>{result.pending}</b> tasi guruhga qo‘shish uchun ustoz tasdig‘ini kutmoqda</> : null}
               </div>
             </div>
             {result.credentials.length > 0 && (

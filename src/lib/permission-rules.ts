@@ -181,6 +181,8 @@ const API_RULES: Rule[] = [
   ["/api/v1/telephony/calls", "GET", "calls.view"],
   ["/api/v1/telephony/call", "POST", "calls.make"],
   ["/api/v1/telephony/softphone", "*", "calls.make"],
+  // Ruxsat route ichida: ustoz o‘z guruhini, operator o‘z so‘rovini, super admin hammasini
+  ["/api/v1/staff/join-requests", "*", null],
   ["/api/v1/staff/students", "GET", "students.view"],
   ["/api/v1/staff/students", "W", "growth.manage"],
   ["/api/v1/staff/direct", "*", "messages.reply"],

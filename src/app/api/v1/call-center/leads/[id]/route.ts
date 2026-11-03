@@ -1,3 +1,4 @@
+import { createJoinRequest, JoinRequestError, needsTeacherApproval } from "@/lib/join-requests";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -194,6 +195,9 @@ export async function POST(
     const capacity = await studentCapacityError();
     if (capacity) return NextResponse.json({ error: capacity }, { status: 403 });
 
+    // Operator / cheklangan xodim guruh tanlasa — ustoz tasdiqlagandan keyin qo‘shiladi
+    const viaRequest = !!groupId && (await needsTeacherApproval(session));
+
     // Atomik tranzaksiya: barcha operatsiyalar birgalikda bajariladi yoki butunlay bekor qilinadi
     const { student } = await prisma.$transaction(async (tx) => {
       let user = await tx.user.findFirst({
@@ -246,7 +250,7 @@ export async function POST(
         });
       }
 
-      if (groupId) {
+      if (groupId && !viaRequest) {
         const existingGroupStudent = await tx.groupStudent.findFirst({
           where: { groupId, studentId: student.id, isActive: true },
         });
@@ -273,6 +277,17 @@ export async function POST(
       return { student, user };
     });
 
+    let groupRequest: string | null = null;
+    if (viaRequest) {
+      try {
+        await createJoinRequest(session, groupId, student.id, typeof body.note === "string" ? body.note : null);
+        groupRequest = "pending";
+      } catch (e) {
+        if (!(e instanceof JoinRequestError)) throw e;
+        groupRequest = e.message;
+      }
+    }
+
     // 8. Login/parolni SMS orqali yuborish (parol logga yozilmaydi)
     const smsMessage = `Assalomu alaykum! Alif Academy'ga xush kelibsiz!\nLogin: ${cleanPhone}\nParol: ${selectedPassword}\nIlovani yuklab oling va tizimga kiring.`;
     const sms = await sendSms(cleanPhone, smsMessage, {
@@ -289,6 +304,7 @@ export async function POST(
       login: cleanPhone,
       password: selectedPassword,
       studentId: student.id,
+      groupRequest,
       smsMessage,
       smsStatus: smsStatusLabel(sms.status),
       smsError: sms.error ?? null,

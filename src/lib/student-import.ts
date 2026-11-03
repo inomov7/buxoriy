@@ -1,3 +1,5 @@
+import type { JWTPayload } from "@/lib/jwt";
+import { createJoinRequest, JoinRequestError } from "@/lib/join-requests";
 import ExcelJS from "exceljs";
 import { randomInt } from "crypto";
 import { prisma } from "@/lib/db";
@@ -184,13 +186,16 @@ export interface ImportResult {
   created: number;
   updated: number;
   skipped: number;
+  /** Ustoz tasdig‘ini kutayotgan guruhga qo‘shishlar */
+  pending: number;
   credentials: { name: string; phone: string; password: string; parentPhone?: string; parentPassword?: string }[];
   errors: { line: number; error: string }[];
 }
 
 /** Tasdiqlangan qatorlarni bazaga yozadi (joriy markaz). */
-export async function importStudents(rows: ImportRow[]): Promise<ImportResult> {
-  const result: ImportResult = { created: 0, updated: 0, skipped: 0, credentials: [], errors: [] };
+/** `viaRequest` berilsa (operator / cheklangan xodim) — guruhga to‘g‘ridan-to‘g‘ri emas, ustoz tasdig‘i so‘rovi orqali. */
+export async function importStudents(rows: ImportRow[], viaRequest?: JWTPayload): Promise<ImportResult> {
+  const result: ImportResult = { created: 0, updated: 0, skipped: 0, pending: 0, credentials: [], errors: [] };
   const groups = await prisma.group.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true, courseId: true } });
   const groupByName = new Map(groups.map((g) => [norm(g.name), g]));
 
@@ -228,7 +233,15 @@ export async function importStudents(rows: ImportRow[]): Promise<ImportResult> {
       const student = user.student ?? (await prisma.student.create({ data: { userId: user.id } }));
 
       const group = r.groupName ? groupByName.get(norm(r.groupName)) : undefined;
-      if (group) {
+      if (group && viaRequest) {
+        try {
+          await createJoinRequest(viaRequest, group.id, student.id, "Excel import");
+          result.pending++;
+        } catch (e) {
+          if (e instanceof JoinRequestError) result.errors.push({ line: r.line, error: e.message });
+          else throw e;
+        }
+      } else if (group) {
         await prisma.groupStudent.upsert({
           where: { groupId_studentId: { groupId: group.id, studentId: student.id } },
           create: { groupId: group.id, studentId: student.id },

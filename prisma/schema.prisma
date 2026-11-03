@@ -1812,3 +1812,29 @@ model SupportMessage {
 
   @@index([ticketId, createdAt])
 }
+
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// Operator (yoki cheklangan xodim) o‘quvchini guruhga qo‘shsa — ustoz tasdiqlagandan keyin qo‘shiladi
+model GroupJoinRequest {
+  id            String            @id @default(cuid())
+  centerId      String?
+  groupId       String
+  studentId     String
+  requestedById String
+  note          String?
+  status        JoinRequestStatus @default(PENDING)
+  decidedById   String?
+  decidedAt     DateTime?
+  reason        String?
+  createdAt     DateTime          @default(now())
+
+  @@index([centerId, status])
+  @@index([groupId, status])
+  @@index([studentId])
+}

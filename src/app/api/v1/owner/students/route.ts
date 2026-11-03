@@ -1,3 +1,4 @@
+import { createJoinRequest, JoinRequestError, needsTeacherApproval } from "@/lib/join-requests";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -154,7 +155,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (groupId) {
+    let pendingRequest = false;
+    if (groupId && (await needsTeacherApproval(session))) {
+      try {
+        await createJoinRequest(session, groupId, student.id, null);
+        pendingRequest = true;
+      } catch (e) {
+        if (!(e instanceof JoinRequestError)) throw e;
+        return NextResponse.json({ error: `O‘quvchi yaratildi, lekin guruh so‘rovi yuborilmadi: ${e.message}`, studentId: student.id }, { status: e.status });
+      }
+    } else if (groupId) {
       const existingGs = await prisma.groupStudent.findFirst({
         where: { groupId, studentId: student.id },
       });
@@ -181,6 +191,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      pending: pendingRequest,
       studentId: student.id,
       studentName: `${user.firstName} ${user.lastName}`,
       phone: user.phone,

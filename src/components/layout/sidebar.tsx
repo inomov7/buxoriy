@@ -18,6 +18,7 @@ import {
   MessageSquare,
   Megaphone,
   ShieldAlert,
+  UserCheck,
   FileSpreadsheet,
   Award,
   LifeBuoy,
@@ -89,6 +90,7 @@ const ownerNavItems: NavItem[] = [
   { title: "O'qituvchilar", href: "/owner/teachers", icon: <GraduationCap className="w-5 h-5" /> },
   { title: "Xodimlar va rollar", href: "/owner/staff", icon: <UserCog className="w-5 h-5" /> },
   { title: "Guruhlar", href: "/owner/groups", icon: <Layers className="w-5 h-5" /> },
+  { title: "Guruh so‘rovlari", href: "/owner/join-requests", icon: <UserCheck className="w-5 h-5" /> },
   { title: "Dars jadvali", href: "/owner/timetable", icon: <CalendarDays className="w-5 h-5" /> },
   { title: "Imtihonlar", href: "/owner/exams", icon: <FileCheck2 className="w-5 h-5" /> },
   { title: "Kutish ro‘yxati", href: "/owner/waitlist", icon: <Hourglass className="w-5 h-5" /> },
@@ -124,6 +126,7 @@ const ownerNavItems: NavItem[] = [
 const callCenterNavItems: NavItem[] = [
   { title: "Dashboard", href: "/call-center", icon: <LayoutDashboard className="w-5 h-5" /> },
   { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
+  { title: "Guruh so‘rovlari", href: "/call-center/join-requests", icon: <UserCheck className="w-5 h-5" /> },
   { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
   { title: "Qarzdorlar", href: "/call-center/debtors", icon: <AlertTriangle className="w-5 h-5" /> },
   { title: "Ketish xavfi", href: "/call-center/churn", icon: <ShieldAlert className="w-5 h-5" /> },
@@ -139,6 +142,7 @@ const callCenterNavItems: NavItem[] = [
 const teacherNavItems: NavItem[] = [
   { title: "Dashboard", href: "/teacher", icon: <LayoutDashboard className="w-5 h-5" /> },
   { title: "Guruhlarim", href: "/teacher/groups", icon: <Layers className="w-5 h-5" /> },
+  { title: "Qo‘shilish so‘rovlari", href: "/teacher/join-requests", icon: <UserPlus className="w-5 h-5" /> },
   { title: "O'quvchilar", href: "/teacher/students", icon: <Users className="w-5 h-5" /> },
   { title: "Dars jadvali", href: "/teacher/schedule", icon: <Calendar className="w-5 h-5" /> },
   { title: "Davomat", href: "/teacher/attendance", icon: <ClipboardCheck className="w-5 h-5" /> },

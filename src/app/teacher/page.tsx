@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
 import { MyPerformance } from "@/components/analytics/my-performance";
+import { PendingJoinRequestsCard } from "@/components/groups/join-requests";
 import {
   BookOpen,
   Layers,
@@ -166,6 +167,8 @@ export default function TeacherDashboard() {
           iconBg="bg-orange-100 dark:bg-orange-900/30"
         />
       </div>
+
+      <PendingJoinRequestsCard href="/teacher/join-requests" />
 
       <MyPerformance />
 

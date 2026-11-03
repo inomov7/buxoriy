@@ -3,6 +3,7 @@ import { authorize } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
 import { importStudents, importTemplate, parseStudentFile } from "@/lib/student-import";
 import { xlsxResponseHeaders } from "@/lib/data-export";
+import { needsTeacherApproval } from "@/lib/join-requests";
 
 /** Namuna Excel fayl. */
 export async function GET() {
@@ -22,9 +23,9 @@ export async function POST(req: NextRequest) {
   const parsed = await parseStudentFile(file);
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   if (form?.get("mode") !== "import") return NextResponse.json({ rows: parsed.rows });
-  const result = await importStudents(parsed.rows);
+  const result = await importStudents(parsed.rows, (await needsTeacherApproval(session)) ? session : undefined);
   await audit(session.userId, "STUDENT_IMPORT", "Student", "bulk", {
-    newValue: { created: result.created, updated: result.updated, skipped: result.skipped },
+    newValue: { created: result.created, updated: result.updated, skipped: result.skipped, pending: result.pending },
   });
   return NextResponse.json(result);
 }

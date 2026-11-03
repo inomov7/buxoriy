@@ -40,6 +40,7 @@ export const ROOT_MODELS = new Set<string>([
   "MarketingSpend",
   "StudentFollowUp",
   "SupportTicket",
+  "GroupJoinRequest",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;
