@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet, PhoneCall, Copy, Unplug, Percent } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStableToast, api, errText, fmtDate, Panel, Pill, Progress, btnPrimary, btnGhost, inputCls } from "@/components/growth/common";
+import { ApiKeysCard } from "@/components/integrations/api-keys-card";
+import { LeadRulesCard } from "@/components/integrations/lead-rules-card";
 
 const PRESETS = ["#5B3BDB", "#2563EB", "#0E9F6E", "#E11D48", "#EA580C", "#0F766E", "#7C3AED", "#111827"];
 const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
@@ -12,6 +14,13 @@ const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
 export function OwnerExtraSettings() {
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-6">
+      {/* Instagram/Facebook lidlari: havolalar, Meta ID/kalitlar, lidlarni qabul qilish qoidalari */}
+      <div className="xl:col-span-2">
+        <ApiKeysCard />
+      </div>
+      <div className="xl:col-span-2">
+        <LeadRulesCard />
+      </div>
       <BrandingCard />
       <BillingCard />
       <SecurityCard />

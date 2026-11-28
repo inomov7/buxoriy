@@ -6,6 +6,7 @@ import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
 import { studentCapacityError } from "@/lib/creator";
 import { seatFreed } from "@/lib/waitlist";
+import { attachPaymentsToGroup } from "@/lib/attribution";
 
 /**
  * GET /api/v1/owner/groups/[id]/students
@@ -84,7 +85,10 @@ export async function POST(
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const { id: groupId } = await params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { phone, login, firstName, lastName, password } = body;
 
     const rawPhone = (login || phone || "").trim();
@@ -224,6 +228,7 @@ export async function POST(
       });
     }
 
+    await attachPaymentsToGroup(student.id, groupId).catch(() => 0);
     await audit(session.userId, "GROUP_STUDENT_ADD", "Group", group.id, {
       newValue: { group: group.name, student: `${user.firstName} ${user.lastName}`, phone: user.phone },
     });
@@ -261,7 +266,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const { id: groupId } = await params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { studentId } = body;
 
     if (!studentId) {

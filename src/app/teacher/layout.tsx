@@ -1,6 +1,7 @@
 import { requirePanelSession, panelBrand } from "@/lib/panel-session";
 import { Sidebar } from "@/components/layout/sidebar";
 import { LiveStreamProvider } from "@/components/live/live-stream-context";
+import { AppGate } from "@/components/shared/app-not-connected";
 
 export default async function TeacherLayout({
   children,
@@ -25,7 +26,7 @@ export default async function TeacherLayout({
         />
         <main className="flex-1 overflow-y-auto">
           <div className="p-4 lg:p-6 pt-20 lg:pt-6">
-            {children}
+            <AppGate>{children}</AppGate>
           </div>
         </main>
       </div>

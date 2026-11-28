@@ -57,14 +57,31 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
-    const { leadId, scheduledAt, note, operatorId } = body;
+    const body = await req.json().catch(() => ({}));
+    const { leadId, scheduledAt, note, operatorId } = body ?? {};
 
-    // Find first operator if not provided
-    let finalOperatorId = operatorId;
-    if (!finalOperatorId) {
-      const op = await prisma.callCenterOperator.findFirst();
-      finalOperatorId = op?.id;
+    if (typeof leadId !== "string" || !leadId) {
+      return NextResponse.json({ error: "Lead tanlanmagan" }, { status: 400 });
+    }
+    // prisma markaz bo‘yicha cheklangan — boshqa markaz lidi/operatori topilmaydi
+    const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, operatorId: true } });
+    if (!lead) return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
+    const when = scheduledAt ? new Date(scheduledAt) : new Date();
+    if (Number.isNaN(when.getTime())) {
+      return NextResponse.json({ error: "Sana noto‘g‘ri" }, { status: 400 });
+    }
+
+    // Operator: so‘rovda berilgan → lid operatori → belgilayotgan operatorning o‘zi → markazdagi birinchi operator
+    let finalOperatorId: string | undefined;
+    if (operatorId) {
+      const op = await prisma.callCenterOperator.findUnique({ where: { id: String(operatorId) }, select: { id: true } });
+      if (!op) return NextResponse.json({ error: "Operator topilmadi" }, { status: 400 });
+      finalOperatorId = op.id;
+    } else if (lead.operatorId) {
+      finalOperatorId = lead.operatorId;
+    } else {
+      const me = await prisma.callCenterOperator.findUnique({ where: { userId: session.userId }, select: { id: true } });
+      finalOperatorId = (me ?? (await prisma.callCenterOperator.findFirst({ select: { id: true } })))?.id;
     }
 
     if (!finalOperatorId) {
@@ -78,7 +95,7 @@ export async function POST(req: NextRequest) {
       data: {
         leadId,
         operatorId: finalOperatorId,
-        scheduledAt: new Date(scheduledAt || Date.now()),
+        scheduledAt: when,
         note: note || "",
         isCompleted: false,
       },
@@ -103,8 +120,13 @@ export async function PATCH(req: NextRequest) {
     if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
-    const { id, isCompleted } = body;
+    const body = await req.json().catch(() => ({}));
+    const { id, isCompleted } = body ?? {};
+    if (typeof id !== "string" || !id) {
+      return NextResponse.json({ error: "Qayta aloqa tanlanmagan" }, { status: 400 });
+    }
+    const existing = await prisma.callback.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Qayta aloqa topilmadi" }, { status: 404 });
 
     const finalIsCompleted = isCompleted ?? true;
     const updated = await prisma.callback.update({

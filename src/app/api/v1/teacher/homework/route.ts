@@ -64,7 +64,10 @@ export async function POST(req: NextRequest) {
   try {
     const { session, error } = await authorize(["OWNER", "TEACHER"]);
     if (error) return error;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { title, groupId, deadline, description, type, quizQuestions } = body;
 
     if (!title || !groupId) {

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { authorize } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
 
-const SOURCES: LeadSource[] = ["INSTAGRAM", "TELEGRAM", "PHONE", "WEBSITE", "ADVERTISEMENT", "REFERRAL", "OTHER"];
+const SOURCES: LeadSource[] = ["INSTAGRAM", "FACEBOOK", "TELEGRAM", "PHONE", "WEBSITE", "ADVERTISEMENT", "REFERRAL", "OTHER"];
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function monthKey(d: Date) {
@@ -28,10 +28,20 @@ export async function GET(req: NextRequest) {
   const start = new Date(fy, fm - 1, 1);
   const end = new Date(ty, tm, 1);
 
-  const [spend, leads] = await Promise.all([
+  const lastDay = new Date(ty, tm, 0).getDate();
+  const [spend, leads, metaSpend] = await Promise.all([
     prisma.marketingSpend.findMany({ where: { month: { gte: from, lte: to } }, orderBy: [{ month: "desc" }, { source: "asc" }] }),
-    prisma.lead.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { source: true, student: { select: { id: true } } } }),
+    prisma.lead.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { source: true, quality: true, student: { select: { id: true } } } }),
+    prisma.adSpend.findMany({ where: { date: { gte: `${from}-01`, lte: `${to}-${String(lastDay).padStart(2, "0")}` } }, select: { date: true, platform: true, spend: true } }),
   ]);
+  // Meta xarajati: qo‘lda kiritilmagan oy/manba uchun avtomatik (Instagram/Facebook)
+  const manual = new Set(spend.map((s) => `${s.month}|${s.source}`));
+  const autoBySource = new Map<string, number>();
+  for (const m of metaSpend) {
+    const source = m.platform === "instagram" ? "INSTAGRAM" : m.platform === "facebook" ? "FACEBOOK" : "ADVERTISEMENT";
+    if (manual.has(`${m.date.slice(0, 7)}|${source}`)) continue;
+    autoBySource.set(source, (autoBySource.get(source) ?? 0) + m.spend);
+  }
   const studentIds = leads.flatMap((l) => (l.student ? [l.student.id] : []));
   const paid = studentIds.length
     ? await prisma.payment.groupBy({ by: ["studentId"], where: { studentId: { in: studentIds }, status: { in: ["SUCCESS", "PARTIAL"] } }, _sum: { amount: true } })
@@ -41,12 +51,16 @@ export async function GET(req: NextRequest) {
   const rows = SOURCES.map((source) => {
     const ls = leads.filter((l) => l.source === source);
     const converted = ls.filter((l) => l.student);
-    const cost = spend.filter((s) => s.source === source).reduce((a, s) => a + s.amount, 0);
+    const auto = autoBySource.get(source) ?? 0;
+    const cost = spend.filter((s) => s.source === source).reduce((a, s) => a + s.amount, 0) + auto;
     const revenue = converted.reduce((a, l) => a + (revenueByStudent.get(l.student!.id) ?? 0), 0);
     return {
       source,
       spend: cost,
+      autoSpend: auto,
       leads: ls.length,
+      qualified: ls.filter((l) => l.quality === "QUALIFIED").length,
+      unqualified: ls.filter((l) => l.quality === "UNQUALIFIED").length,
       converted: converted.length,
       conversion: ls.length ? Math.round((converted.length / ls.length) * 1000) / 10 : 0,
       revenue,

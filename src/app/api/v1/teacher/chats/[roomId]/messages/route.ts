@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { authorize, canAccessChatRoom, forbidden } from "@/lib/api-auth";
 import { ChatInputError, createChatMessage, serializeStaffMessage, staffMessageInclude } from "@/lib/chat";
-import { notifyChatMessage } from "@/lib/notify";
 
 export async function GET(
   _req: NextRequest,
@@ -44,9 +43,6 @@ export async function POST(
       attachmentUrl: body.attachmentUrl,
       audioDuration: body.audioDuration,
     });
-
-    // O'quvchilarga push bildirishnoma (fon rejimida, javobni kutdirmaydi)
-    void notifyChatMessage(message).catch((e) => console.error("Chat notify error:", e));
 
     return NextResponse.json(serializeStaffMessage(message), { status: 201 });
   } catch (error) {

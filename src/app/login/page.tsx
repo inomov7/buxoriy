@@ -53,7 +53,9 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const host = window.location.hostname;
-      if (host === "localhost" || host === "127.0.0.1" || process.env.NODE_ENV === "development") {
+      // Tezkor kirish faqat lokal sinov uchun va faqat aniq yoqilganda (NEXT_PUBLIC_DEMO_LOGIN=1).
+      // Production'da hech qachon ko‘rinmaydi; parol kodda saqlanmaydi (NEXT_PUBLIC_DEMO_PASSWORD).
+      if (process.env.NEXT_PUBLIC_DEMO_LOGIN === "1" && (host === "localhost" || host === "127.0.0.1")) {
         setIsLocalEnv(true);
       }
     }
@@ -327,7 +329,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   setPhone("+998901234567");
-                  setPassword("123456");
+                  setPassword(process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "");
                 }}
                 className="p-2.5 rounded-xl border border-[hsl(var(--border))] hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 text-center transition-all group cursor-pointer"
               >
@@ -343,7 +345,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   setPhone("+998911234567");
-                  setPassword("123456");
+                  setPassword(process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "");
                 }}
                 className="p-2.5 rounded-xl border border-[hsl(var(--border))] hover:border-amber-500 hover:bg-amber-50/50 dark:hover:bg-amber-950/20 text-center transition-all group cursor-pointer"
               >
@@ -359,7 +361,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   setPhone("+998931234567");
-                  setPassword("123456");
+                  setPassword(process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "");
                 }}
                 className="p-2.5 rounded-xl border border-[hsl(var(--border))] hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 text-center transition-all group cursor-pointer"
               >
@@ -371,9 +373,6 @@ export default function LoginPage() {
                 </div>
               </button>
             </div>
-            <p className="text-[11px] text-center text-[hsl(var(--muted-foreground))] mt-2">
-              Standart kirish paroli: <code className="px-1.5 py-0.5 rounded bg-muted text-foreground font-mono">123456</code>
-            </p>
           </div>
           )}
 

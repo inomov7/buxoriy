@@ -72,7 +72,10 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { name, courseId, teacherId, room, maxStudents, startDate } = body;
     // Filial — faqat shu markaznikidan (markaz filtri avtomatik)
     const branch =

@@ -41,6 +41,14 @@ export const ROOT_MODELS = new Set<string>([
   "StudentFollowUp",
   "SupportTicket",
   "GroupJoinRequest",
+  "LeadAdInfo",
+  "MetaPage",
+  "MetaLeadEvent",
+  "MetaConversionConfig",
+  "MetaConversionEvent",
+  "MetaSettings",
+  "AdSpend",
+  "InstallmentPlan",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;
@@ -51,6 +59,7 @@ const viaGroup: Filter = (c) => ({ group: { course: { centerId: c } } });
 /** Ustuni yo‘q jadvallar: ildizgacha bo‘lgan bog‘lanish. */
 const CHILD_PATHS: Record<string, Filter> = {
   CourseTariff: (c) => ({ course: { centerId: c } }),
+  Installment: (c) => ({ plan: { centerId: c } }),
   SurveyResponse: (c) => ({ survey: { centerId: c } }),
   ExamResult: (c) => ({ exam: { centerId: c } }),
   SupportMessage: (c) => ({ ticket: { centerId: c } }),
@@ -63,7 +72,6 @@ const CHILD_PATHS: Record<string, Filter> = {
   VideoParticipant: viaUser,
   Notification: viaUser,
   AuditLog: viaUser,
-  DeviceToken: viaUser,
   PasswordReset: viaUser,
   TeacherSubject: (c) => ({ teacher: { user: { centerId: c } } }),
   LeadActivity: (c) => ({ lead: { centerId: c } }),

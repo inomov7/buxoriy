@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { QrCode, RefreshCw, X, Loader2 } from "lucide-react";
 import { api, errText, useStableToast } from "@/components/growth/common";
+import { APP_NOT_CONNECTED_TEXT, MOBILE_APP_CONNECTED } from "@/lib/app-status";
 
 interface Session {
   lessonId: string;
@@ -22,6 +23,8 @@ export function CheckinButton({ groupId }: { groupId: string }) {
   const [busy, setBusy] = useState(false);
 
   const start = async () => {
+    // O‘quvchi kodni ilovada kiritadi — ilova ulanmaguncha kod bilan davomat ishlamaydi
+    if (!MOBILE_APP_CONNECTED) return toast.error(APP_NOT_CONNECTED_TEXT);
     if (!groupId) return toast.error("Avval guruhni tanlang");
     setBusy(true);
     try {

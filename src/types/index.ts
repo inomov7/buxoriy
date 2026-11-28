@@ -19,6 +19,7 @@ export type LeadStatus =
 
 export type LeadSource =
   | "INSTAGRAM"
+  | "FACEBOOK"
   | "TELEGRAM"
   | "PHONE"
   | "WEBSITE"

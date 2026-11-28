@@ -5,6 +5,7 @@ import { notifyUsers } from "@/lib/notify";
 import { parentUsersOf } from "@/lib/parents";
 import { isFullOwner } from "@/lib/permissions";
 import { telegramToUsers } from "@/lib/telegram";
+import { attachPaymentsToGroup } from "@/lib/attribution";
 
 const DAY = 86_400_000;
 const fullName = (u: { firstName: string; lastName: string } | null | undefined) => (u ? `${u.firstName} ${u.lastName}`.trim() : "—");
@@ -115,8 +116,10 @@ export async function approveJoinRequest(session: JWTPayload, id: string) {
   const parentIds = parents.get(req.studentId) ?? [];
   await notifyUsers([req.requestedById], { type: "NEW_STUDENT", title: "So‘rov tasdiqlandi", body: `${fullName(student?.user)} ${group.name} guruhiga qo‘shildi` }).catch(() => 0);
   if (student) {
-    await notifyUsers([student.userId, ...parentIds], { type: "NEW_STUDENT", title: "Guruhga qo‘shildingiz", body: `${group.name} — darslar jadvali ilovada` }).catch(() => 0);
+    await notifyUsers([student.userId, ...parentIds], { type: "NEW_STUDENT", title: "Guruhga qo‘shildingiz", body: group.name }).catch(() => 0);
   }
+  // Kutib turgan to‘lovlarga shu guruh/ustoz yoziladi
+  await attachPaymentsToGroup(req.studentId, req.groupId).catch(() => 0);
   await audit(session.userId, "JOIN_REQUEST_APPROVE", "GroupJoinRequest", id, { newValue: { groupId: req.groupId, studentId: req.studentId } });
 }
 

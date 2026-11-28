@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
         course: true,
         operator: { include: { user: true } },
         callbacks: { orderBy: { createdAt: "desc" }, take: 1 },
+        adInfo: { select: { platform: true, campaignName: true, adName: true, formName: true, channel: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -32,6 +33,9 @@ export async function GET(req: NextRequest) {
       course: l.course?.name || "Tanlanmagan",
       source: l.source,
       status: l.status,
+      quality: l.quality,
+      campaign: l.adInfo ? l.adInfo.campaignName || l.adInfo.formName || l.adInfo.adName || null : null,
+      adChannel: l.adInfo?.channel ?? null,
       operatorId: l.operatorId,
       operator: l.operator?.user ? `${l.operator.user.firstName} ${l.operator.user.lastName}`.trim() : "Belgilanmagan",
       isMine: currentOperator ? l.operatorId === currentOperator.id : false,
@@ -61,7 +65,10 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { phone, courseId, source, note } = body;
     const fullName = body.fullName || body.name;
 

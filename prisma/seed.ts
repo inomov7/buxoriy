@@ -8,8 +8,16 @@ const CENTER_ID = "default";
 async function main() {
   console.log("🌱 Seeding database...");
 
-  // Hash password
-  const hashedPassword = await bcrypt.hash("123456", 12);
+  // Parol: lokal sinovda standart; production'da SEED_PASSWORD (kamida 10 belgi) majburiy —
+  // aks holda Creator va super admin hamma biladigan parol bilan yaratilib qolardi.
+  const DEV_PASSWORD = "123456";
+  const isProd = process.env.NODE_ENV === "production";
+  const seedPassword = process.env.SEED_PASSWORD?.trim() || (isProd ? "" : DEV_PASSWORD);
+  if (isProd && (seedPassword.length < 10 || seedPassword === DEV_PASSWORD)) {
+    console.error("❌ Production'da SEED_PASSWORD (kamida 10 belgi, standart paroldan farqli) berilishi shart.");
+    process.exit(1);
+  }
+  const hashedPassword = await bcrypt.hash(seedPassword, 12);
 
   // Ko‘p markazli platforma: asosiy markaz va platforma egasi (Creator)
   await prisma.center.upsert({

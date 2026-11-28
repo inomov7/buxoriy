@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { authorize } from "@/lib/api-auth";
-import { notifyUsers } from "@/lib/notify";
-import { isPushConfigured } from "@/lib/push";
+import { isTelegramConfigured, telegramToUsers } from "@/lib/telegram";
 import { isSmsConfigured, sendSms } from "@/lib/sms";
 
 /** E'lonlar tarixi, SMS jurnali va kanallar holati. */
@@ -11,14 +10,13 @@ export async function GET() {
   const { error } = await authorize(["OWNER"]);
   if (error) return error;
 
-  const [announcements, smsLogs, devices, groups] = await Promise.all([
+  const [announcements, smsLogs, groups] = await Promise.all([
     prisma.announcement.findMany({
       orderBy: { createdAt: "desc" },
       take: 30,
       include: { createdBy: { select: { firstName: true, lastName: true } } },
     }),
     prisma.smsLog.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
-    prisma.deviceToken.count(),
     prisma.group.findMany({
       where: { status: "ACTIVE" },
       select: { id: true, name: true, _count: { select: { students: { where: { isActive: true } } } } },
@@ -28,7 +26,7 @@ export async function GET() {
 
   const groupNames = new Map(groups.map((g) => [g.id, g.name]));
   return NextResponse.json({
-    channels: { push: isPushConfigured(), sms: isSmsConfigured(), registeredDevices: devices },
+    channels: { telegram: isTelegramConfigured(), sms: isSmsConfigured() },
     groups: groups.map((g) => ({ id: g.id, name: g.name, students: g._count.students })),
     announcements: announcements.map((a) => ({
       id: a.id,
@@ -38,6 +36,7 @@ export async function GET() {
       channels: a.channels,
       recipients: a.recipients,
       pushSent: a.pushSent,
+      telegramSent: a.telegramSent,
       smsSent: a.smsSent,
       author: `${a.createdBy.firstName} ${a.createdBy.lastName}`,
       createdAt: a.createdAt.toISOString(),
@@ -54,7 +53,7 @@ export async function GET() {
   });
 }
 
-/** E'lon yuborish: ilova (bildirishnoma + push) va/yoki SMS. */
+/** E'lon yuborish: Telegram (bot ulangan o'quvchilarga) va/yoki SMS. */
 export async function POST(req: NextRequest) {
   const { session, error } = await authorize(["OWNER"]);
   if (error) return error;
@@ -63,14 +62,17 @@ export async function POST(req: NextRequest) {
   const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
   const text = typeof body.body === "string" ? body.body.trim().slice(0, 1000) : "";
   const groupId = typeof body.groupId === "string" && body.groupId ? body.groupId : null;
-  const useApp = body.app !== false;
+  const useTelegram = body.telegram !== false;
   const useSms = body.sms === true;
 
   if (!title || !text) {
     return NextResponse.json({ error: "Sarlavha va matn kiritilishi shart" }, { status: 400 });
   }
-  if (!useApp && !useSms) {
+  if (!useTelegram && !useSms) {
     return NextResponse.json({ error: "Kamida bitta kanalni tanlang" }, { status: 400 });
+  }
+  if (useTelegram && !useSms && !isTelegramConfigured()) {
+    return NextResponse.json({ error: "Telegram bot sozlanmagan — SMS kanalini tanlang yoki botni ulang" }, { status: 400 });
   }
 
   const students = await prisma.student.findMany({
@@ -84,11 +86,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Qabul qiluvchi o'quvchilar topilmadi" }, { status: 400 });
   }
 
-  let pushSent = 0;
-  if (useApp) {
-    pushSent = await notifyUsers(
+  let telegramSent = 0;
+  if (useTelegram) {
+    telegramSent = await telegramToUsers(
       students.map((s) => s.userId),
-      { type: "ADMIN_MESSAGE", title, body: text, data: { screen: "notifications" } }
+      `📢 ${title}\n\n${text}`
     );
   }
 
@@ -108,25 +110,25 @@ export async function POST(req: NextRequest) {
       title,
       body: text,
       groupId,
-      channels: [useApp && "app", useSms && "sms"].filter(Boolean) as string[],
+      channels: [useTelegram && "telegram", useSms && "sms"].filter(Boolean) as string[],
       recipients: students.length,
-      pushSent,
+      telegramSent,
       smsSent,
       createdById: session.userId,
     },
   });
 
   await audit(session.userId, "ANNOUNCEMENT_SEND", "Announcement", created.id, {
-    newValue: { title, recipients: students.length, pushSent, smsSent },
+    newValue: { title, recipients: students.length, telegramSent, smsSent },
   });
 
   return NextResponse.json({
     success: true,
     id: created.id,
     recipients: students.length,
-    pushSent,
+    telegramSent,
     smsSent,
     smsConfigured: isSmsConfigured(),
-    pushConfigured: isPushConfigured(),
+    telegramConfigured: isTelegramConfigured(),
   });
 }

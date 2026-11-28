@@ -44,11 +44,11 @@ export function telegramLeadLink(centerCode: string) {
   return bot ? `https://t.me/${bot.replace(/^@/, "")}?start=lead_${centerCode}` : null;
 }
 
-export function sendTelegramDocument(chatId: string, fileName: string, bytes: Uint8Array, caption?: string) {
+export function sendTelegramDocument(chatId: string, fileName: string, bytes: Uint8Array, caption?: string, mime = "application/pdf") {
   const form = new FormData();
   form.set("chat_id", chatId);
   if (caption) form.set("caption", caption);
-  form.set("document", new Blob([Buffer.from(bytes)], { type: "application/pdf" }), fileName);
+  form.set("document", new Blob([Buffer.from(bytes)], { type: mime }), fileName);
   return call("sendDocument", form);
 }
 

@@ -3,6 +3,7 @@ import { staffAccess } from "@/lib/permissions";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TelephonyBridge } from "@/components/telephony/telephony-bridge";
 import { Softphone } from "@/components/telephony/softphone";
+import { AppGate } from "@/components/shared/app-not-connected";
 
 export default async function OwnerLayout({
   children,
@@ -29,7 +30,7 @@ export default async function OwnerLayout({
       />
       <main className="flex-1 overflow-y-auto">
         <div className="p-4 lg:p-6 pt-20 lg:pt-6">
-          {children}
+          <AppGate>{children}</AppGate>
         </div>
       </main>
       <Softphone />

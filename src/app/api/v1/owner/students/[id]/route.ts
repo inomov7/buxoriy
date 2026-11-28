@@ -8,15 +8,14 @@ import { normalizeUzPhone, sendSms, smsStatusLabel } from "@/lib/sms";
 import { getCenterSettings } from "@/lib/center";
 import { reset as resetLimit } from "@/lib/rate-limit";
 import { revokeUserSessions } from "@/lib/sessions";
+import { APP_NOT_CONNECTED_CODE, APP_NOT_CONNECTED_TEXT, isAppAccountAction } from "@/lib/app-status";
 
 type Params = { params: Promise<{ id: string }> };
 
 async function findStudent(id: string) {
   return prisma.student.findUnique({
     where: { id },
-    include: {
-      user: { include: { _count: { select: { deviceTokens: true } } } },
-    },
+    include: { user: true },
   });
 }
 
@@ -63,7 +62,6 @@ export async function GET(_req: NextRequest, { params }: Params) {
     isActive: student.user.isActive,
     lastLoginAt: student.user.lastLoginAt?.toISOString() ?? null,
     createdAt: student.user.createdAt.toISOString(),
-    devices: student.user._count.deviceTokens,
     notes: student.notes,
     smsHistory: smsHistory.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })),
     events: accountEvents.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
@@ -89,18 +87,18 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
   const body = await req.json().catch(() => ({}));
   const action = typeof body.action === "string" ? body.action : "";
+  // Login/parol faqat mobil ilovaga kirish uchun — ilova ulanmaguncha bu amallar yopiq
+  if (isAppAccountAction(action)) {
+    return NextResponse.json({ error: APP_NOT_CONNECTED_TEXT, code: APP_NOT_CONNECTED_CODE }, { status: 503 });
+  }
 
   switch (action) {
     case "reset_password": {
       const password = generatePassword();
-      await prisma.$transaction([
-        prisma.user.update({
-          where: { id: user.id },
-          data: { password: await hashPassword(password), sessionVersion: { increment: 1 } },
-        }),
-        // Eski qurilmalarga push ham bormasin — o'quvchi qayta kirganda yangidan ro'yxatdan o'tadi
-        prisma.deviceToken.deleteMany({ where: { userId: user.id } }),
-      ]);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { password: await hashPassword(password), sessionVersion: { increment: 1 } },
+      });
       resetLimit(`login:phone:${user.phone}`);
       await revokeUserSessions(user.id, "password", session.userId);
       await audit(session.userId, "STUDENT_PASSWORD_RESET", "User", user.id, {
@@ -132,10 +130,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
 
     case "logout_all": {
-      await prisma.$transaction([
-        prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } }),
-        prisma.deviceToken.deleteMany({ where: { userId: user.id } }),
-      ]);
+      await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
       await revokeUserSessions(user.id, "admin", session.userId);
       await audit(session.userId, "STUDENT_LOGOUT_ALL", "User", user.id);
       return NextResponse.json({ success: true });
@@ -143,13 +138,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     case "set_active": {
       const isActive = body.isActive === true;
-      await prisma.$transaction([
-        prisma.user.update({
-          where: { id: user.id },
-          data: { isActive, ...(isActive ? {} : { sessionVersion: { increment: 1 } }) },
-        }),
-        ...(isActive ? [] : [prisma.deviceToken.deleteMany({ where: { userId: user.id } })]),
-      ]);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { isActive, ...(isActive ? {} : { sessionVersion: { increment: 1 } }) },
+      });
       if (!isActive) await revokeUserSessions(user.id, "blocked", session.userId);
       await audit(session.userId, isActive ? "STUDENT_UNBLOCK" : "STUDENT_BLOCK", "User", user.id);
       return NextResponse.json({ success: true, isActive });

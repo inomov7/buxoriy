@@ -15,7 +15,6 @@ export async function deleteStudentAccount(userId: string, via: "app" | "web") {
   await audit(userId, "ACCOUNT_DELETE", "User", userId, { newValue: { via } });
 
   await prisma.$transaction([
-    prisma.deviceToken.deleteMany({ where: { userId } }),
     prisma.notification.deleteMany({ where: { userId } }),
     prisma.passwordReset.deleteMany({ where: { userId } }),
     ...(user.student

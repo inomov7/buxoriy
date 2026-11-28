@@ -18,6 +18,9 @@ export async function GET() {
         student: { include: { user: true } },
         course: true,
         operator: { include: { user: true } },
+        group: { select: { name: true } },
+        teacher: { select: { user: { select: { firstName: true, lastName: true } } } },
+        salesOperator: { select: { user: { select: { firstName: true, lastName: true } } } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -42,6 +45,10 @@ export async function GET() {
         date: (p.paidAt || p.createdAt).toLocaleDateString("ru-RU"),
         time: (p.paidAt || p.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
         cashier: p.operator ? `${p.operator.user.firstName} ${p.operator.user.lastName}` : "Tizim / Onlayn",
+        // To‘lov paytidagi biriktiruv (keyin o‘quvchi guruhini almashtirsa ham o‘zgarmaydi)
+        groupName: p.group?.name ?? null,
+        teacherName: p.teacher ? `${p.teacher.user.firstName} ${p.teacher.user.lastName}`.trim() : null,
+        salesOperatorName: p.salesOperator ? `${p.salesOperator.user.firstName} ${p.salesOperator.user.lastName}`.trim() : null,
       };
     });
 
@@ -77,6 +84,7 @@ export async function POST(req: NextRequest) {
       method: String(body.method || "CASH"),
       months: quote?.months ?? (Number(body.months) || 1),
       note: [userNote, priceNote].filter(Boolean).join(" · ") || null,
+      groupId: typeof body.groupId === "string" && body.groupId ? body.groupId : null,
     });
 
     await audit(session.userId, "PAYMENT_CREATE", "Payment", payment.id, {
@@ -87,6 +95,8 @@ export async function POST(req: NextRequest) {
         provider: payment.provider,
         receipt: payment.transactionId,
         subscriptionUntil: subscription.endDate.toISOString(),
+        groupId: payment.groupId,
+        teacherId: payment.teacherId,
       },
     });
 

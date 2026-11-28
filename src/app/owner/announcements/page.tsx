@@ -8,14 +8,13 @@ import {
   Megaphone,
   MessageSquareText,
   Send,
-  Smartphone,
   XCircle,
   MinusCircle,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 
 interface Overview {
-  channels: { push: boolean; sms: boolean; registeredDevices: number };
+  channels: { telegram: boolean; sms: boolean };
   groups: { id: string; name: string; students: number }[];
   announcements: {
     id: string;
@@ -25,6 +24,7 @@ interface Overview {
     channels: string[];
     recipients: number;
     pushSent: number;
+    telegramSent: number;
     smsSent: number;
     author: string;
     createdAt: string;
@@ -61,7 +61,7 @@ export default function AnnouncementsPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [groupId, setGroupId] = useState("");
-  const [viaApp, setViaApp] = useState(true);
+  const [viaTelegram, setViaTelegram] = useState(true);
   const [viaSms, setViaSms] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -94,14 +94,14 @@ export default function AnnouncementsPage() {
       const res = await fetch("/api/v1/owner/announcements", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, body, groupId: groupId || null, app: viaApp, sms: viaSms }),
+        body: JSON.stringify({ title, body, groupId: groupId || null, telegram: viaTelegram, sms: viaSms }),
       });
       const json = await res.json();
       if (!res.ok) {
         setResult({ ok: false, text: json.error || "Yuborishda xatolik" });
       } else {
         const parts = [`${json.recipients} ta o'quvchiga yuborildi`];
-        if (viaApp) parts.push(json.pushConfigured ? `${json.pushSent} ta qurilmaga push` : "push sozlanmagan — faqat ilova ichida");
+        if (viaTelegram) parts.push(json.telegramConfigured ? `${json.telegramSent} ta Telegram xabar` : "Telegram bot sozlanmagan");
         if (viaSms) parts.push(json.smsConfigured ? `${json.smsSent} ta SMS` : "SMS sozlanmagan");
         setResult({ ok: true, text: parts.join(" · ") });
         setTitle("");
@@ -119,17 +119,17 @@ export default function AnnouncementsPage() {
     <div className="space-y-6">
       <PageHeader
         title="E'lonlar va SMS"
-        description="O'quvchilarga mobil ilova (push) va SMS orqali xabar yuborish"
+        description="O'quvchilarga Telegram va SMS orqali xabar yuborish"
       />
 
       {/* Kanallar holati */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <ChannelCard
           icon={<BellRing className="w-5 h-5" />}
-          title="Push bildirishnomalar"
-          ok={data?.channels.push}
-          okText="Firebase ulangan"
-          offText="FIREBASE_* sozlamalari kiritilmagan"
+          title="Telegram bot"
+          ok={data?.channels.telegram}
+          okText="Bot ulangan — botga ulangan o'quvchilarga boradi"
+          offText="TELEGRAM_BOT_TOKEN kiritilmagan"
           loading={loading}
         />
         <ChannelCard
@@ -140,17 +140,6 @@ export default function AnnouncementsPage() {
           offText="ESKIZ_EMAIL / ESKIZ_PASSWORD kiritilmagan"
           loading={loading}
         />
-        <div className="p-4 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-600 flex items-center justify-center">
-            <Smartphone className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-[hsl(var(--muted-foreground))]">Ro&apos;yxatdan o&apos;tgan qurilmalar</p>
-            <p className="text-lg font-bold text-[hsl(var(--foreground))]">
-              {loading ? "…" : data?.channels.registeredDevices ?? 0}
-            </p>
-          </div>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -208,7 +197,7 @@ export default function AnnouncementsPage() {
 
           <div className="space-y-2">
             <span className="text-xs font-semibold text-[hsl(var(--foreground))]">Kanallar</span>
-            <Toggle checked={viaApp} onChange={setViaApp} label="Mobil ilova + push" />
+            <Toggle checked={viaTelegram} onChange={setViaTelegram} label="Telegram" />
             <Toggle checked={viaSms} onChange={setViaSms} label="SMS (pullik)" />
           </div>
 
@@ -226,7 +215,7 @@ export default function AnnouncementsPage() {
 
           <button
             type="submit"
-            disabled={sending || !title.trim() || !body.trim() || (!viaApp && !viaSms)}
+            disabled={sending || !title.trim() || !body.trim() || (!viaTelegram && !viaSms)}
             className="w-full h-11 rounded-xl gradient-primary text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -272,7 +261,8 @@ export default function AnnouncementsPage() {
                     <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-semibold">
                       <Chip>{a.audience}</Chip>
                       <Chip>{a.recipients} qabul qiluvchi</Chip>
-                      {a.channels.includes("app") && <Chip>Push: {a.pushSent}</Chip>}
+                      {a.channels.includes("app") && <Chip>Ilova (eski): {a.pushSent}</Chip>}
+                      {a.channels.includes("telegram") && <Chip>Telegram: {a.telegramSent}</Chip>}
                       {a.channels.includes("sms") && <Chip>SMS: {a.smsSent}</Chip>}
                       <Chip>{a.author}</Chip>
                     </div>

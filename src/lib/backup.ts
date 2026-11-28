@@ -3,6 +3,8 @@ import { createWriteStream } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { systemPrisma } from "@/lib/db";
+import { notifyUsers } from "@/lib/notify";
+import { isTelegramConfigured, sendTelegram, sendTelegramDocument } from "@/lib/telegram";
 
 /**
  * Har kuni avtomatik zaxira nusxa (pg_dump, custom format).
@@ -51,9 +53,22 @@ export async function runBackup(): Promise<{ file: string; size: number }> {
     child.stdout.pipe(out);
     child.stderr.on("data", (d) => (stderr += String(d)));
     child.on("error", reject);
+    out.on("error", reject);
+    // Natija fayl diskka to‘liq yozilib yopilgandan keyingina beriladi (hajm va tozalash to‘g‘ri bo‘lishi uchun)
+    let exitCode: number | null = null;
+    let fileClosed = false;
+    const settle = () => {
+      if (exitCode === null || !fileClosed) return;
+      if (exitCode === 0) resolve();
+      else reject(new Error(stderr.trim() || `pg_dump ${exitCode} kodi bilan tugadi`));
+    };
+    out.on("close", () => {
+      fileClosed = true;
+      settle();
+    });
     child.on("close", (code) => {
-      out.close();
-      code === 0 ? resolve() : reject(new Error(stderr.trim() || `pg_dump ${code} kodi bilan tugadi`));
+      exitCode = code ?? -1;
+      settle();
     });
   }).catch(async (e) => {
     await fs.rm(target, { force: true });
@@ -102,10 +117,38 @@ export async function dailyBackup(now = new Date()) {
   try {
     const result = await runBackup();
     lastError = null;
+    await sendOffsite(result.file, result.size).catch((e) => alertBackup(`Zaxira Telegram'ga yuborilmadi: ${e instanceof Error ? e.message : e}`));
     return result;
   } catch (e) {
     lastError = { at: now.toISOString(), message: e instanceof Error ? e.message : String(e) };
     console.error("Zaxira nusxa xatosi:", lastError.message);
+    await alertBackup(`Kunlik zaxira olinmadi: ${lastError.message}`).catch(() => 0);
     return null;
   }
+}
+
+const TELEGRAM_LIMIT = 49 * 1024 * 1024;
+
+/**
+ * Server buzilsa ham nusxa yo‘qolmasin: BACKUP_TELEGRAM_CHAT_ID (shaxsiy chat yoki yopiq kanal) ga yuboriladi.
+ * Telegram bot fayl chegarasi ~50 MB — kattaroq bo‘lsa ogohlantiriladi (boshqa joyga ko‘chirish kerak).
+ */
+async function sendOffsite(file: string, size: number) {
+  const chat = process.env.BACKUP_TELEGRAM_CHAT_ID?.trim();
+  if (!chat || !isTelegramConfigured()) return;
+  if (size > TELEGRAM_LIMIT) {
+    await alertBackup(`Zaxira ${Math.round(size / 1024 / 1024)} MB — Telegram chegarasidan katta, nusxani boshqa joyga ko‘chiring`);
+    return;
+  }
+  const bytes = await fs.readFile(path.join(BACKUP_DIR, file));
+  const ok = await sendTelegramDocument(chat, file, bytes, `🗄 CRM zaxira nusxasi · ${(size / 1024 / 1024).toFixed(1)} MB`, "application/octet-stream");
+  if (!ok) throw new Error("Telegram faylni qabul qilmadi");
+}
+
+/** Zaxira muammosi — platforma egasiga (Creator) va zaxira chatiga xabar. */
+async function alertBackup(text: string) {
+  const creators = await systemPrisma.user.findMany({ where: { role: "CREATOR", isActive: true }, select: { id: true } });
+  await notifyUsers(creators.map((c) => c.id), { type: "ADMIN_MESSAGE", title: "Zaxira nusxa muammosi", body: text.slice(0, 240) }).catch(() => 0);
+  const chat = process.env.BACKUP_TELEGRAM_CHAT_ID?.trim();
+  if (chat) await sendTelegram(chat, `⚠️ ${text}`).catch(() => false);
 }

@@ -68,7 +68,10 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER", "TEACHER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { lessonId: incomingLessonId, groupId, date, attendances } = body;
 
     // Support batch saving of attendances

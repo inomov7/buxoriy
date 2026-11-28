@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
-import { prisma } from "@/lib/db";
+import { DEFAULT_CENTER_ID } from "@/lib/tenant";
+import { ingestLead } from "@/lib/lead-intake";
 
 const VALID_API_KEYS = [
   process.env.INTEGRATION_API_KEY,
@@ -38,59 +39,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
-    const fullName = body.fullName || body.name;
-    const phone = body.phone;
-    const source = body.source || "WEBSITE";
-    const note = body.note || null;
-    const idempotencyKey = body.idempotency_key || null;
-
-    if (!fullName || !phone) {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ ok: false, error: "Noto‘g‘ri so‘rov" }, { status: 400, headers: corsHeaders });
+    }
+    const fullName = typeof (body.fullName ?? body.name) === "string" ? String(body.fullName ?? body.name) : "";
+    const phone = typeof body.phone === "string" ? body.phone : "";
+    if (!fullName.trim() || !phone.trim()) {
       return NextResponse.json(
         { ok: false, error: "Ism va telefon raqam ko'rsatilishi shart" },
         { status: 400, headers: corsHeaders }
       );
     }
 
-    // Duplicate check — prevent double submissions within 30 seconds
-    const cleanPhoneForCheck = phone.trim();
-    const recentDuplicate = await prisma.lead.findFirst({
-      where: {
-        phone: cleanPhoneForCheck,
-        createdAt: { gte: new Date(Date.now() - 30 * 1000) }, // last 30 seconds
-      },
-    });
-    if (recentDuplicate) {
-      return NextResponse.json({
-        ok: true,
-        status: "duplicate_filtered",
-        leadId: recentDuplicate.id,
-      }, { headers: corsHeaders });
-    }
-
-    // Map source string to enum
-    let leadSource: "INSTAGRAM" | "TELEGRAM" | "PHONE" | "WEBSITE" | "ADVERTISEMENT" | "REFERRAL" | "OTHER" = "WEBSITE";
-    const srcLower = (source || "").toLowerCase();
-    if (srcLower.includes("instagram")) leadSource = "INSTAGRAM";
-    else if (srcLower.includes("telegram")) leadSource = "TELEGRAM";
-    else if (srcLower.includes("phone") || srcLower.includes("telefon")) leadSource = "PHONE";
-    else if (srcLower.includes("reklam") || srcLower.includes("advert")) leadSource = "ADVERTISEMENT";
-    else if (srcLower.includes("tavsiya") || srcLower.includes("referral")) leadSource = "REFERRAL";
-    else if (srcLower.includes("website") || srcLower.includes("sayt") || srcLower.includes("landing")) leadSource = "WEBSITE";
-
-    const lead = await prisma.lead.create({
-      data: {
-        name: fullName,
-        phone,
-        source: leadSource,
-        status: "NEW",
-        note,
-      },
+    // Eski global kalit bitta markaz uchun ishlaydi (INTEGRATION_CENTER_ID, standart — asosiy markaz).
+    // Yangi ulanishlar uchun markazning o‘z manzili: Sozlamalar → Integratsiyalar → Universal webhook.
+    const result = await ingestLead({
+      centerId: process.env.INTEGRATION_CENTER_ID?.trim() || DEFAULT_CENTER_ID,
+      channel: "webhook",
+      platform: typeof body.source === "string" ? body.source : "website",
+      externalId: typeof body.idempotency_key === "string" ? body.idempotency_key : null,
+      name: fullName,
+      phone,
+      note: typeof body.note === "string" ? body.note : null,
     });
 
     return NextResponse.json(
-      { ok: true, status: "created", leadId: lead.id },
-      { status: 201, headers: corsHeaders }
+      { ok: true, status: result.status === "created" ? "created" : "duplicate_filtered", leadId: result.leadId },
+      { status: result.status === "created" ? 201 : 200, headers: corsHeaders }
     );
   } catch (error) {
     console.error("Integration leads POST error:", error);

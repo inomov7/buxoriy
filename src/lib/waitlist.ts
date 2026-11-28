@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
 import { notifyUsers } from "@/lib/notify";
+import { getCenterSettings } from "@/lib/center";
+import { isSmsConfigured, sendSms } from "@/lib/sms";
 
 /** Guruhda joy bo‘shaganda: shu guruh yoki kurs navbatidagilar bo‘lsa — operator va super adminlarga xabar. */
 export async function seatFreed(groupId: string) {
@@ -19,5 +21,25 @@ export async function seatFreed(groupId: string) {
     body: `${group.name}: ${group.maxStudents - group._count.students} ta bo‘sh joy, navbatda ${waiting} kishi`,
     data: { groupId },
   }).catch(() => 0);
+  await offerSeats(groupId, group.name, group.maxStudents - group._count.students).catch(() => 0);
   return waiting;
+}
+
+/** Sozlamada yoqilgan bo‘lsa — navbatdagi birinchi N kishiga (N = bo‘sh joy) SMS taklif. */
+async function offerSeats(groupId: string, groupName: string, free: number) {
+  const s = await getCenterSettings();
+  if (!s.waitlistAutoOffer || !s.waitlistOfferText || !isSmsConfigured() || free <= 0) return 0;
+  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { courseId: true, course: { select: { name: true } } } });
+  if (!group) return 0;
+  const entries = await prisma.waitlistEntry.findMany({
+    where: { status: "WAITING", notifiedAt: null, OR: [{ groupId }, { groupId: null, courseId: group.courseId }] },
+    orderBy: { createdAt: "asc" },
+    take: free,
+  });
+  for (const e of entries) {
+    const text = s.waitlistOfferText.replaceAll("{ism}", e.name.split(" ")[0] || "").replaceAll("{guruh}", groupName).replaceAll("{kurs}", group.course.name).replaceAll("{markaz}", s.centerName).slice(0, 480);
+    const r = await sendSms(e.phone, text, { purpose: "waitlist_offer", centerId: s.centerId });
+    if (r.status === "SENT") await prisma.waitlistEntry.update({ where: { id: e.id }, data: { status: "NOTIFIED", notifiedAt: new Date() } });
+  }
+  return entries.length;
 }

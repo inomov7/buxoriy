@@ -2,16 +2,17 @@ import { createJoinRequest, JoinRequestError, needsTeacherApproval } from "@/lib
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { authorize } from "@/lib/api-auth";
 import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { hashPassword, getSession } from "@/lib/auth";
 import { studentCapacityError } from "@/lib/creator";
+import { attachPaymentsToGroup } from "@/lib/attribution";
 
 export async function GET() {
   try {
-    const session = await getSession();
-    if (!session || !["OWNER"].includes(session.role)) {
-      return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
-    }
+    // Operator (call-center) ham o‘quvchilar ro‘yxatini ko‘radi — ruxsat: students.view
+    const { error } = await authorize(["OWNER", "CALL_CENTER"]);
+    if (error) return error;
     const students = await prisma.student.findMany({
       include: {
         user: true,
@@ -32,6 +33,7 @@ export async function GET() {
           select: { status: true, endDate: true },
         },
         attendances: { select: { status: true } },
+        lead: { select: { operator: { select: { user: { select: { firstName: true, lastName: true } } } } } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -53,12 +55,15 @@ export async function GET() {
         id: s.id,
         fullName: `${s.user.firstName} ${s.user.lastName}`,
         phone: s.user.phone,
+        parentPhone: s.parentPhone,
         groupName: activeGroup?.name || "Biriktirilmagan",
         courseName: activeGroup?.course.name || "Kurs tanlanmagan",
         teacherName: activeGroup?.teacher
           ? `${activeGroup.teacher.user.firstName} ${activeGroup.teacher.user.lastName}`
           : "Biriktirilmagan",
         subscription: sub ? { active: subActive, daysLeft, endDate: sub.endDate.toISOString() } : null,
+        // Lidni olib kelgan operator
+        operatorName: s.lead?.operator ? `${s.lead.operator.user.firstName} ${s.lead.operator.user.lastName}`.trim() : null,
         status,
         enrolledAt: s.createdAt.toLocaleDateString("ru-RU"),
         attendanceRate,
@@ -79,7 +84,10 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { firstName, lastName, phone, password, groupId } = body;
 
     const rawPhone = (phone || "").trim();
@@ -183,6 +191,7 @@ export async function POST(req: NextRequest) {
           },
         });
       }
+      await attachPaymentsToGroup(student.id, groupId).catch(() => 0);
     }
 
     await audit(session.userId, "STUDENT_CREATE", "Student", student.id, {

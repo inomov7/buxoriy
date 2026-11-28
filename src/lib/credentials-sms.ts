@@ -9,7 +9,7 @@ export async function sendCredentialsSms(login: string, password: string): Promi
       body: JSON.stringify({
         phone: login,
         purpose: "credentials",
-        message: `Assalomu alaykum! Alif Academy hisobingiz:\nLogin: ${login}\nParol: ${password}\nIlovani yuklab oling va tizimga kiring.`,
+        message: `Assalomu alaykum! Alif Academy hisobingiz:\nLogin: ${login}\nParol: ${password}\nShu ma'lumotlar bilan tizimga kiring.`,
       }),
     });
     const data = await res.json().catch(() => ({}));

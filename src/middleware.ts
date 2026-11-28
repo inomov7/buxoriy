@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 // Middleware bazaga ulanmaydi — faqat imzo; tugatilgan sessiyani sahifa/API tekshiradi
 import { verifyToken } from "@/lib/jwt";
+import { APP_NOT_CONNECTED_CODE, APP_NOT_CONNECTED_TEXT, isAppOnlyApi } from "@/lib/app-status";
 
 const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/", "/signup", "/c/"];
 
@@ -50,6 +51,14 @@ export async function middleware(request: NextRequest) {
         "Access-Control-Max-Age": "86400",
       },
     });
+  }
+
+  // Mobil ilova ulanmagan — ilovaga bog‘liq API'lar ishlamaydi (src/lib/app-status.ts)
+  if (isAppOnlyApi(pathname)) {
+    return NextResponse.json(
+      { error: APP_NOT_CONNECTED_TEXT, code: APP_NOT_CONNECTED_CODE },
+      { status: 503, headers: { "Access-Control-Allow-Origin": "*" } }
+    );
   }
 
   // Allow API routes with CORS headers (they handle their own auth)

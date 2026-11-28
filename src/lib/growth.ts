@@ -1,4 +1,3 @@
-import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 
 /**
@@ -340,25 +339,4 @@ export function reportSummaryText(r: MonthlyReport, centerName: string) {
     `Ball: ${r.xp}.`,
   ];
   return parts.filter(Boolean).join(" ");
-}
-
-/** O'quvchining taklif kodi (bo'lmasa yaratiladi): masalan ALI-7K3Q */
-export async function ensureReferralCode(studentId: string) {
-  const s = await prisma.student.findUnique({
-    where: { id: studentId },
-    select: { referralCode: true, user: { select: { firstName: true } } },
-  });
-  if (!s) throw new Error("O'quvchi topilmadi");
-  if (s.referralCode) return s.referralCode;
-  const prefix = (s.user.firstName.replace(/[^A-Za-z]/g, "").slice(0, 3) || "ALF").toUpperCase();
-  for (let i = 0; i < 5; i++) {
-    const code = `${prefix}-${randomBytes(3).toString("base64").replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 4).padEnd(4, "7")}`;
-    try {
-      await prisma.student.update({ where: { id: studentId }, data: { referralCode: code } });
-      return code;
-    } catch {
-      // band — yana urinib ko'ramiz
-    }
-  }
-  throw new Error("Taklif kodini yaratib bo'lmadi");
 }

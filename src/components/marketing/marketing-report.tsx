@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 
 const SOURCE: Record<string, string> = {
   INSTAGRAM: "Instagram",
+  FACEBOOK: "Facebook",
   TELEGRAM: "Telegram",
   PHONE: "Telefon",
   WEBSITE: "Sayt",
@@ -20,7 +21,10 @@ const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 interface Row {
   source: string;
   spend: number;
+  autoSpend?: number;
   leads: number;
+  qualified: number;
+  unqualified: number;
   converted: number;
   conversion: number;
   revenue: number;
@@ -28,6 +32,25 @@ interface Row {
   cac: number | null;
   roi: number | null;
 }
+interface CampaignRow {
+  name: string;
+  platforms: string[];
+  leads: number;
+  qualified: number;
+  unqualified: number;
+  unrated: number;
+  qualityRate: number | null;
+  converted: number;
+  revenue: number;
+  spend: number;
+  cpl: number | null;
+  costPerQualified: number | null;
+  cac: number | null;
+  roi: number | null;
+  topReasons: { reason: string; count: number }[];
+}
+const PLATFORM: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", messenger: "Messenger", whatsapp: "WhatsApp" };
+
 interface Report {
   from: string;
   to: string;
@@ -42,6 +65,7 @@ export function MarketingReport() {
   const now = new Date();
   const [range, setRange] = useState({ from: monthKey(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: monthKey(now) });
   const [data, setData] = useState<Report | null>(null);
+  const [campaigns, setCampaigns] = useState<CampaignRow[] | null>(null);
   const [form, setForm] = useState({ month: monthKey(now), source: "INSTAGRAM", amount: "", note: "" });
   const [busy, setBusy] = useState(false);
 
@@ -51,6 +75,9 @@ export function MarketingReport() {
     api<Report>(`/api/v1/owner/marketing?from=${range.from}&to=${range.to}`)
       .then(setData)
       .catch((e) => toast.error(errText(e)));
+    api<{ rows: CampaignRow[] }>(`/api/v1/owner/marketing/campaigns?from=${range.from}&to=${range.to}`)
+      .then((r) => setCampaigns(r.rows))
+      .catch(() => setCampaigns([]));
   }, [range.from, range.to, reload, toast]);
 
   const save = async (body: { month: string; source: string; amount: number; note?: string }) => {
@@ -103,7 +130,7 @@ export function MarketingReport() {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-[hsl(var(--muted-foreground))]">
                     <tr>
-                      {["Manba", "Xarajat", "Lidlar", "O‘quvchi", "Konversiya", "Tushum", "1 lid narxi", "1 o‘quvchi narxi", "ROI"].map((h) => (
+                      {["Manba", "Xarajat", "Lidlar", "Sifatli", "Sifatsiz", "O‘quvchi", "Konversiya", "Tushum", "1 lid narxi", "1 o‘quvchi narxi", "ROI"].map((h) => (
                         <th key={h} className="py-2 pr-3 font-medium whitespace-nowrap">
                           {h}
                         </th>
@@ -114,8 +141,13 @@ export function MarketingReport() {
                     {data.rows.map((r) => (
                       <tr key={r.source} className="border-t border-[hsl(var(--border))]">
                         <td className="py-2 pr-3 font-medium">{SOURCE[r.source] ?? r.source}</td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{som(r.spend)}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">
+                          {som(r.spend)}
+                          {r.autoSpend ? <span className="block text-[10px] text-[hsl(var(--muted-foreground))]">Meta’dan: {som(r.autoSpend)}</span> : null}
+                        </td>
                         <td className="py-2 pr-3">{r.leads}</td>
+                        <td className="py-2 pr-3 text-emerald-600">{r.qualified}</td>
+                        <td className="py-2 pr-3 text-rose-600">{r.unqualified}</td>
                         <td className="py-2 pr-3">{r.converted}</td>
                         <td className="py-2 pr-3">{r.conversion}%</td>
                         <td className="py-2 pr-3 whitespace-nowrap">{som(r.revenue)}</td>
@@ -129,7 +161,55 @@ export function MarketingReport() {
               </div>
             )}
             <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-3">
-              Tushum — shu davrda kelgan lidlardan o‘quvchi bo‘lganlarning barcha to‘lovlari. Instagram lidlari Make/Zapier orqali lid API&apos;ga ulanadi.
+              Tushum — shu davrda kelgan lidlardan o‘quvchi bo‘lganlarning barcha to‘lovlari. Instagram/Facebook lidlari: Integratsiyalar bo‘limi.
+            </p>
+          </Panel>
+
+          <Panel title="Reklama kampaniyalari bo‘yicha lid sifati" icon={<Megaphone className="w-4 h-4 text-pink-500" />}>
+            {!campaigns ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : campaigns.length === 0 ? (
+              <p className="text-sm text-[hsl(var(--muted-foreground))]">Bu davrda reklamadan (Instagram/Facebook yoki webhook) lid kelmagan.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-xs text-[hsl(var(--muted-foreground))]">
+                    <tr>
+                      {["Kampaniya", "Xarajat", "Lidlar", "Sifatli", "Sifatsiz", "Sifat %", "1 lid", "1 sifatli lid", "O‘quvchi", "1 o‘quvchi", "Tushum", "ROI", "Sifatsiz sabablari"].map((h) => (
+                        <th key={h} className="py-2 pr-3 font-medium whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {campaigns.map((c) => (
+                      <tr key={c.name} className="border-t border-[hsl(var(--border))] align-top">
+                        <td className="py-2 pr-3">
+                          <p className="font-medium">{c.name}</p>
+                          {c.platforms.length > 0 && <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{c.platforms.map((p) => PLATFORM[p] ?? p).join(", ")}</p>}
+                        </td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{c.spend ? som(c.spend) : "—"}</td>
+                        <td className="py-2 pr-3">{c.leads}</td>
+                        <td className="py-2 pr-3 text-emerald-600">{c.qualified}</td>
+                        <td className="py-2 pr-3 text-rose-600">{c.unqualified}</td>
+                        <td className="py-2 pr-3">{c.qualityRate === null ? "—" : <Pill tone={c.qualityRate >= 50 ? "green" : c.qualityRate >= 25 ? "amber" : "red"}>{c.qualityRate}%</Pill>}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{c.cpl === null ? "—" : som(c.cpl)}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{c.costPerQualified === null ? "—" : som(c.costPerQualified)}</td>
+                        <td className="py-2 pr-3">{c.converted}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{c.cac === null ? "—" : som(c.cac)}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{som(c.revenue)}</td>
+                        <td className="py-2 pr-3">{c.roi === null ? "—" : <Pill tone={c.roi >= 0 ? "green" : "red"}>{c.roi}%</Pill>}</td>
+                        <td className="py-2 pr-3 text-xs text-[hsl(var(--muted-foreground))]">{c.topReasons.map((r) => `${r.reason} (${r.count})`).join(", ") || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-3">
+              Sifat % — operator baholagan lidlar ichida sifatlilar ulushi. O‘quvchiga aylangan yoki to‘lov qilgan lid avtomatik sifatli hisoblanadi. Xarajat — Meta reklama
+              hisobidan avtomatik (Sozlamalar → API havolalari va kalitlar → Reklama hisobi).
             </p>
           </Panel>
 

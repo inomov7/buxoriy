@@ -38,6 +38,7 @@ import { ConfirmModal } from "@/components/shared/confirm-modal";
 import { useToast } from "@/components/shared/toast";
 import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/credentials-sms";
 import { generatePasswords } from "@/lib/passwords";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
 
 interface GroupData {
   id: string;
@@ -148,6 +149,8 @@ export default function GroupsPage() {
         .catch(() => {});
     };
 
+    // Jonli darslar mobil ilova bilan ishlaydi — ilova ulanmaguncha so‘ralmaydi
+    if (!MOBILE_APP_CONNECTED) return;
     fetchLiveRooms();
     const interval = setInterval(fetchLiveRooms, 4000);
     return () => clearInterval(interval);
@@ -231,13 +234,14 @@ export default function GroupsPage() {
           login: studentPhone.trim(),
           firstName: studentFirstName.trim() || undefined,
           lastName: studentLastName.trim() || undefined,
-          password: studentPassword.trim(),
+          // Parol faqat mobil ilova uchun — ilova ulanmaguncha server o‘zi yaratadi
+          password: MOBILE_APP_CONNECTED ? studentPassword.trim() : undefined,
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        setCreatedStudentResult({
+        if (MOBILE_APP_CONNECTED) setCreatedStudentResult({
           login: data.login || studentPhone.trim(),
           password: data.password || studentPassword.trim(),
           name: data.studentName || `${studentFirstName} ${studentLastName}`.trim() || "O'quvchi",
@@ -252,6 +256,12 @@ export default function GroupsPage() {
             : `O'quvchi (${data.studentName || studentPhone}) muvaffaqiyatli ${addStudentGroup.name} guruhiga biriktirildi!`,
         });
 
+        if (!MOBILE_APP_CONNECTED) {
+          // Keyingi o‘quvchini qo‘shish uchun forma tozalanadi
+          setStudentPhone("");
+          setStudentFirstName("");
+          setStudentLastName("");
+        }
         fetchGroups();
         if (viewStudentsGroup && viewStudentsGroup.id === addStudentGroup.id) {
           openViewStudents(viewStudentsGroup);
@@ -876,12 +886,12 @@ export default function GroupsPage() {
                     />
                   </div>
                   <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">
-                    Ushbu raqam o&apos;quvchining mobil ilovaga kirish logini bo&apos;ladi.
+                    {MOBILE_APP_CONNECTED ? "Ushbu raqam o'quvchining mobil ilovaga kirish logini bo'ladi." : "O'quvchining asosiy aloqa raqami."}
                   </p>
                 </div>
 
-                {/* Password field */}
-                <div>
+                {/* Password field — faqat mobil ilova ulanganda */}
+                {MOBILE_APP_CONNECTED && <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-[hsl(var(--foreground))]">
                       Parol <span className="text-rose-500">*</span>
@@ -937,7 +947,7 @@ export default function GroupsPage() {
                       ))}
                     </div>
                   </div>
-                </div>
+                </div>}
 
                 {/* First and Last Name */}
                 <div className="grid grid-cols-2 gap-2">

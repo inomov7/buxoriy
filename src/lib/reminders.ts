@@ -13,6 +13,11 @@ import { syncAllTelephony } from "@/lib/telephony";
 import { autoUnfreeze } from "@/lib/subscriptions";
 import { applyOverrides, loadOverrides } from "@/lib/overrides";
 import { processTrials } from "@/lib/trials";
+import { syncAllMeta } from "@/lib/meta-leads";
+import { processDueConversions } from "@/lib/meta-conversions";
+import { syncAllAdSpend } from "@/lib/meta-spend";
+import { checkLeadSla } from "@/lib/lead-routing";
+import { installmentReminders } from "@/lib/installments";
 
 /**
  * Avtomatik eslatmalar (har daqiqada ishga tushadi, har biri faqat bir marta yuboriladi).
@@ -73,18 +78,8 @@ export async function lessonReminders(now = new Date()) {
         })
       ).map((x) => x.student.userId);
       const time = at.toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" });
-      sent += await notifyUsers(
-        userIds,
-        {
-          type: "VIDEO_LESSON",
-          title: `Dars ${LEAD_MINUTES} daqiqadan keyin ⏰`,
-          body: `${g.course.name} · ${time}. Bosing — efir boshlanishi bilan qo'shilasiz.`,
-          data: { screen: "live", room: g.name },
-        },
-        { persist: false }
-      );
       if ((await settings(g.course.centerId)).telegramReminders) {
-        await telegramToUsers(userIds, `⏰ ${g.course.name} darsi ${LEAD_MINUTES} daqiqadan keyin (${time}). Ilovadan jonli efirga qo'shiling.`);
+        sent += await telegramToUsers(userIds, `⏰ ${g.course.name} darsi ${LEAD_MINUTES} daqiqadan keyin (${time}).`);
       }
     }
   }
@@ -123,7 +118,7 @@ export async function subscriptionReminders(now = new Date()) {
       daysLeft > 0
         ? `${s.course.name} abonementi ${daysLeft} kundan keyin tugaydi. Darslar uzilib qolmasligi uchun uzaytiring.`
         : daysLeft === 0
-          ? `${s.course.name} abonementi bugun tugaydi. Ilovadan yoki markaz kassasida uzaytiring.`
+          ? `${s.course.name} abonementi bugun tugaydi. Markaz kassasida uzaytiring.`
           : `${s.course.name} abonementi tugadi. Darslarni davom ettirish uchun uzaytiring.`;
     const parentIds = parents.get(s.studentId) ?? [];
     sent += await notifyUsers([s.student.userId, ...parentIds], {
@@ -190,6 +185,8 @@ export async function parentMonthlyReports(now = new Date()) {
 
 export async function runReminders() {
   const now = new Date();
+  // Monitoring uchun: rejalashtiruvchi oxirgi marta qachon ishladi (/api/v1/health)
+  (globalThis as unknown as { __cronTick?: number }).__cronTick = now.getTime();
   const [lessons, subs, reports] = await Promise.all([lessonReminders(now), subscriptionReminders(now), parentMonthlyReports(now)]);
   // Har kuni tunda — bazaning zaxira nusxasi; oy boshida — markazlarga ijara fakturalari
   await dailyBackup(now);
@@ -200,7 +197,20 @@ export async function runReminders() {
   await autoUnfreeze(now);
   // IP-telefoniya: ATS tarixidan qo‘ng‘iroqlarni sinxronlash (10 daqiqada bir)
   await syncAllTelephony(now);
+  // Instagram/Facebook lidlari: navbatdagi hodisalar har daqiqada, sahifalar sinxroni har 5 daqiqada
+  await syncAllMeta(now).catch((e) => console.error("Meta sinxron xatosi:", e));
+  // Lid bosqichlarini Meta Conversions API'ga yuborish (navbat)
+  await processDueConversions(now).catch((e) => console.error("Meta CAPI xatosi:", e));
+  // Bo‘lib to‘lash: muddati yaqin / o‘tgan qismlar
+  await installmentReminders(now).catch((e) => console.error("Bo‘lib to‘lash eslatmasi xatosi:", e));
+  // Javob berilmagan lidlar: ogohlantirish va boshqa operatorga o‘tkazish
+  await checkLeadSla(now).catch((e) => console.error("Lid SLA xatosi:", e));
+  // Meta reklama xarajati (har 3 soatda)
+  await syncAllAdSpend(now).catch((e) => console.error("Meta xarajat xatosi:", e));
   // Eski yozuvlarni tozalash (30 kundan eski)
   await prisma.reminderLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
+  // Qayta ishlangan Meta hodisalari 90 kundan keyin o‘chiriladi (lidlarning o‘zi qoladi)
+  await prisma.metaLeadEvent.deleteMany({ where: { status: { in: ["DONE", "IGNORED"] }, receivedAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } } });
+  await prisma.metaConversionEvent.deleteMany({ where: { status: { in: ["SENT", "SKIPPED"] }, createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } } });
   return { lessons, subs, reports };
 }

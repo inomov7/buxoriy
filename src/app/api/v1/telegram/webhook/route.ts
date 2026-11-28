@@ -3,6 +3,7 @@ import { timingSafeEqual } from "crypto";
 import { systemPrisma } from "@/lib/db";
 import { sendTelegram, sendTelegramMarkup } from "@/lib/telegram";
 import { notifyUsers } from "@/lib/notify";
+import { afterNewLead } from "@/lib/lead-routing";
 
 const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -86,7 +87,8 @@ async function handleLeadContact(chatId: string, contact: { phone_number: string
     select: { id: true },
   });
   if (!recent) {
-    await systemPrisma.lead.create({ data: { centerId: session.centerId, name, phone, source: "TELEGRAM", status: "NEW", note: "Telegram bot orqali ariza" } });
+    const lead = await systemPrisma.lead.create({ data: { centerId: session.centerId, name, phone, source: "TELEGRAM", status: "NEW", note: "Telegram bot orqali ariza" }, select: { id: true } });
+    void afterNewLead(lead.id).catch(() => 0);
     const staff = await systemPrisma.user.findMany({ where: { centerId: session.centerId, isActive: true, role: { in: ["CALL_CENTER", "OWNER"] } }, select: { id: true } });
     await notifyUsers(staff.map((s) => s.id), { type: "NEW_LEAD", title: "Yangi lead (Telegram)", body: `${name} · ${phone}` }).catch(() => 0);
   }

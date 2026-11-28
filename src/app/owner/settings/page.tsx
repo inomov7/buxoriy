@@ -83,7 +83,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[hsl(var(--foreground))]">Tizim sozlamalari</h1>
         <p className="text-sm text-[hsl(var(--muted-foreground))]">
-          Markaz ma&apos;lumotlari mobil ilovada va maxfiylik siyosatida ko&apos;rsatiladi
+          Markaz ma&apos;lumotlari CRM, cheklar va maxfiylik siyosatida ko&apos;rsatiladi
         </p>
       </div>
 

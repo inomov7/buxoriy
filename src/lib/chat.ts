@@ -115,46 +115,7 @@ export function serializeStaffMessage(m: StaffMessage) {
   };
 }
 
-/** Mobil ilova formati (ChatMessage.fromJson bilan mos). */
-export function serializeMobileMessage(m: StaffMessage, viewerUserId: string, groupId: string) {
-  const isAdmin = m.sender.role === "OWNER";
-  const isTeacher = m.sender.role === "TEACHER";
-  const attachment = m.attachments[0];
-  const type = m.type === "AUDIO" ? "audio" : m.type === "IMAGE" ? "image" : "text";
-  return {
-    id: m.id,
-    group_id: groupId,
-    sender_id: m.senderId,
-    sender_name: isAdmin
-      ? "👑 Markaz Ma'muriyati (Admin)"
-      : `${m.sender.firstName} ${m.sender.lastName}${isTeacher ? " (Ustoz)" : ""}`,
-    sender_avatar: m.sender.avatar,
-    content: m.content,
-    type,
-    attachment_url: attachment?.url ?? null,
-    attachment_name: attachment?.name ?? null,
-    audio_duration: type === "audio" ? attachment?.size ?? null : null,
-    timestamp: m.createdAt.toISOString(),
-    is_read: true,
-    is_admin: isAdmin,
-    is_teacher: isTeacher,
-    is_me: m.senderId === viewerUserId,
-    reply_to_id: m.replyToId,
-    reply_to_content: m.replyTo ? (m.replyTo.isDeleted ? "Xabar o'chirilgan" : m.replyTo.content.slice(0, 200)) : null,
-    reply_to_sender: m.replyTo ? `${m.replyTo.sender.firstName} ${m.replyTo.sender.lastName}` : null,
-  };
-}
-
 /** Hodisadagi xabarni bazadan oladi (SSE uchun). */
 export function loadMessage(id: string) {
   return prisma.message.findUnique({ where: { id }, include: staffMessageInclude });
-}
-
-/**
- * Xabarni o'chirish (yumshoq) — muallif 48 soat ichida o'zi, ustoz/admin istalgan payt.
- * Ochiq chatlarga real vaqtda "deleted" hodisasi yuboriladi.
- */
-export async function deleteChatMessage(messageId: string, chatRoomId: string) {
-  await prisma.message.update({ where: { id: messageId }, data: { isDeleted: true } });
-  publishChatEvent({ type: "deleted", chatRoomId, messageId });
 }

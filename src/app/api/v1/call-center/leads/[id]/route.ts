@@ -1,13 +1,113 @@
 import { createJoinRequest, JoinRequestError, needsTeacherApproval } from "@/lib/join-requests";
 import { NextRequest, NextResponse } from "next/server";
+import { LeadQuality, LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { generatePassword, passwordProblem } from "@/lib/passwords";
 import { getSession } from "@/lib/auth";
 import { sendSms, smsStatusLabel } from "@/lib/sms";
 import { studentCapacityError } from "@/lib/creator";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
+import { attachPaymentsToGroup } from "@/lib/attribution";
+import { queueConversion } from "@/lib/meta-conversions";
+import { markFirstContact } from "@/lib/lead-routing";
 
 class LeadConversionError extends Error {}
+
+const QUALITY_LABEL: Record<string, string> = { QUALIFIED: "Sifatli", UNQUALIFIED: "Sifatsiz", UNRATED: "Baholanmagan" };
+const fullName = (u?: { firstName: string; lastName: string } | null) => (u ? `${u.firstName} ${u.lastName}`.trim() : null);
+
+/** Lid kartochkasi: reklama ma'lumoti, formadagi javoblar, sifat, o‘quvchi bo‘lsa — guruh/ustoz va to‘lovlar. */
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getSession();
+  if (!session || !["OWNER", "CALL_CENTER"].includes(session.role)) {
+    return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
+  }
+  const { id } = await params;
+  const lead = await prisma.lead.findUnique({
+    where: { id },
+    include: {
+      adInfo: true,
+      course: { select: { name: true } },
+      operator: { select: { user: { select: { firstName: true, lastName: true } } } },
+      student: {
+        select: {
+          id: true,
+          groupStudents: {
+            where: { isActive: true },
+            select: { joinedAt: true, group: { select: { id: true, name: true, course: { select: { name: true } }, teacher: { select: { user: { select: { firstName: true, lastName: true } } } } } } },
+          },
+          payments: {
+            orderBy: { createdAt: "desc" },
+            take: 5,
+            select: {
+              id: true,
+              amount: true,
+              status: true,
+              paidAt: true,
+              createdAt: true,
+              course: { select: { name: true } },
+              group: { select: { name: true } },
+              teacher: { select: { user: { select: { firstName: true, lastName: true } } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!lead) return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
+  const ratedBy = lead.qualityById
+    ? await prisma.user.findUnique({ where: { id: lead.qualityById }, select: { firstName: true, lastName: true } })
+    : null;
+  const ad = lead.adInfo;
+  return NextResponse.json({
+    id: lead.id,
+    name: lead.name,
+    phone: lead.phone,
+    source: lead.source,
+    course: lead.course?.name ?? null,
+    operator: fullName(lead.operator?.user),
+    quality: lead.quality,
+    qualityLabel: QUALITY_LABEL[lead.quality],
+    qualityReason: lead.qualityReason,
+    qualityAt: lead.qualityAt,
+    qualityBy: fullName(ratedBy),
+    ad: ad
+      ? {
+          channel: ad.channel,
+          platform: ad.platform,
+          pageName: ad.pageName,
+          formName: ad.formName,
+          campaignName: ad.campaignName,
+          adsetName: ad.adsetName,
+          adName: ad.adName,
+          submittedAt: ad.submittedAt,
+          answers: (ad.answers as { key: string; value: string }[] | null) ?? [],
+        }
+      : null,
+    student: lead.student
+      ? {
+          id: lead.student.id,
+          groups: lead.student.groupStudents.map((g) => ({
+            id: g.group.id,
+            name: g.group.name,
+            course: g.group.course.name,
+            teacher: fullName(g.group.teacher.user),
+            joinedAt: g.joinedAt,
+          })),
+          payments: lead.student.payments.map((p) => ({
+            id: p.id,
+            amount: p.amount,
+            status: p.status,
+            date: p.paidAt ?? p.createdAt,
+            course: p.course.name,
+            group: p.group?.name ?? null,
+            teacher: fullName(p.teacher?.user),
+          })),
+        }
+      : null,
+  });
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -20,11 +120,36 @@ export async function PATCH(
     }
 
     const { id } = await params;
-    const body = await req.json();
-    const { status, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId } = body;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
+    const { status, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId, quality, qualityReason } = body;
+
+    const current = await prisma.lead.findUnique({ where: { id }, select: { id: true } });
+    if (!current) return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
+    if (status !== undefined && status !== null && !(Object.values(LeadStatus) as string[]).includes(status)) {
+      return NextResponse.json({ error: "Noto‘g‘ri holat" }, { status: 400 });
+    }
+    if (quality !== undefined && !(Object.values(LeadQuality) as string[]).includes(quality)) {
+      return NextResponse.json({ error: "Sifat noto‘g‘ri" }, { status: 400 });
+    }
+    if (nextContactDate && Number.isNaN(new Date(nextContactDate).getTime())) {
+      return NextResponse.json({ error: "Qayta aloqa sanasi noto‘g‘ri" }, { status: 400 });
+    }
+    // Operator faqat shu markazdan bo‘lishi mumkin (prisma markaz bo‘yicha cheklangan)
+    if (operatorId && !(await prisma.callCenterOperator.findUnique({ where: { id: String(operatorId) }, select: { id: true } }))) {
+      return NextResponse.json({ error: "Operator topilmadi" }, { status: 400 });
+    }
 
     const updateData: any = {};
     if (status) updateData.status = status;
+    if (quality !== undefined) {
+      updateData.quality = quality;
+      updateData.qualityReason = quality === "UNRATED" ? null : typeof qualityReason === "string" ? qualityReason.trim().slice(0, 200) || null : null;
+      updateData.qualityAt = quality === "UNRATED" ? null : new Date();
+      updateData.qualityById = quality === "UNRATED" ? null : session.userId;
+    }
     if (note !== undefined) updateData.note = note;
     if (rejectionReason !== undefined) updateData.rejectionReason = rejectionReason;
     if (callbackReason !== undefined) updateData.callbackReason = callbackReason;
@@ -81,6 +206,23 @@ export async function PATCH(
       },
     });
 
+    // Operator lid bilan ishladi — javob vaqti to‘xtaydi (o‘zini biriktirish hisoblanmaydi)
+    if (status || note !== undefined || nextContactDate || quality !== undefined || rejectionReason !== undefined) await markFirstContact(lead.id);
+    if (quality === "QUALIFIED" || quality === "UNQUALIFIED") {
+      await queueConversion(lead.id, [quality === "QUALIFIED" ? "QUALIFIED" : "DISQUALIFIED"]).catch(() => 0);
+    }
+    if (quality !== undefined) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: lead.id,
+          userId: session.userId,
+          action: "QUALITY",
+          description: `Sifat: ${QUALITY_LABEL[quality]}${updateData.qualityReason ? ` — ${updateData.qualityReason}` : ""}`,
+          newValue: quality,
+        },
+      });
+    }
+
     // If lead status changes away from CALLBACK, mark pending callbacks as completed
     if (status && status !== "CALLBACK") {
       await prisma.callback.updateMany({
@@ -96,9 +238,11 @@ export async function PATCH(
 
     // If nextContactDate is scheduled, also register a Callback in DB
     if (nextContactDate) {
+      // Lid operatori → belgilagan operatorning o‘zi → markazdagi birinchi operator
       let finalOperatorId: string | null = lead.operatorId;
       if (!finalOperatorId) {
-        const op = await prisma.callCenterOperator.findFirst();
+        const me = await prisma.callCenterOperator.findUnique({ where: { userId: session.userId }, select: { id: true } });
+        const op = me ?? (await prisma.callCenterOperator.findFirst({ select: { id: true } }));
         finalOperatorId = op ? op.id : null;
       }
       if (finalOperatorId) {
@@ -139,7 +283,10 @@ export async function POST(
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
     const { id } = await params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { password, groupId } = body;
 
     // 1. Lead ma'lumotlarini olish
@@ -268,6 +415,11 @@ export async function POST(
         where: { id: lead.id },
         data: { status: "REGISTERED" },
       });
+      // O‘quvchiga aylangan lid — sifatli (agar operator boshqacha baholamagan bo‘lsa)
+      await tx.lead.updateMany({
+        where: { id: lead.id, quality: "UNRATED" },
+        data: { quality: "QUALIFIED", qualityReason: "O‘quvchiga aylandi", qualityAt: new Date(), qualityById: session.userId },
+      });
 
       await tx.callback.updateMany({
         where: { leadId: lead.id, isCompleted: false },
@@ -276,6 +428,12 @@ export async function POST(
 
       return { student, user };
     });
+
+    if (groupId && !viaRequest) await attachPaymentsToGroup(student.id, groupId).catch(() => 0);
+    {
+      const q = await prisma.lead.findUnique({ where: { id: lead.id }, select: { quality: true } });
+      await queueConversion(lead.id, q?.quality === "QUALIFIED" ? ["QUALIFIED", "ENROLLED"] : ["ENROLLED"]).catch(() => 0);
+    }
 
     let groupRequest: string | null = null;
     if (viaRequest) {
@@ -290,10 +448,10 @@ export async function POST(
 
     // 8. Login/parolni SMS orqali yuborish (parol logga yozilmaydi)
     const smsMessage = `Assalomu alaykum! Alif Academy'ga xush kelibsiz!\nLogin: ${cleanPhone}\nParol: ${selectedPassword}\nIlovani yuklab oling va tizimga kiring.`;
-    const sms = await sendSms(cleanPhone, smsMessage, {
-      purpose: "credentials",
-      sentById: session.userId,
-    });
+    // Login/parol faqat mobil ilova uchun — ilova ulanmaguncha SMS yuborilmaydi
+    const sms = MOBILE_APP_CONNECTED
+      ? await sendSms(cleanPhone, smsMessage, { purpose: "credentials", sentById: session.userId })
+      : { status: "SKIPPED" as const, error: undefined };
 
     await audit(session.userId, "LEAD_CONVERT", "Lead", lead.id, {
       newValue: { name: lead.name, phone: cleanPhone, studentId: student.id, sms: sms.status },
@@ -302,10 +460,11 @@ export async function POST(
     return NextResponse.json({
       success: true,
       login: cleanPhone,
-      password: selectedPassword,
+      password: MOBILE_APP_CONNECTED ? selectedPassword : null,
       studentId: student.id,
       groupRequest,
-      smsMessage,
+      // SMS matnida parol bor — ilova ulanmaguncha qaytarilmaydi
+      smsMessage: MOBILE_APP_CONNECTED ? smsMessage : null,
       smsStatus: smsStatusLabel(sms.status),
       smsError: sms.error ?? null,
     });

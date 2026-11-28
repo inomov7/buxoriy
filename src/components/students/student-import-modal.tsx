@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { X, Upload, Download, Loader2, CheckCircle2, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStableToast, errText, Pill, btnPrimary, btnGhost } from "@/components/growth/common";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
 
 interface Row {
   line: number;
@@ -98,7 +99,8 @@ export function StudentImportModal({ onClose, onDone }: { onClose: () => void; o
                 {result.pending ? <>, <b>{result.pending}</b> tasi guruhga qo‘shish uchun ustoz tasdig‘ini kutmoqda</> : null}
               </div>
             </div>
-            {result.credentials.length > 0 && (
+            {/* Parollar faqat mobil ilovaga kirish uchun — ilova ulanmaguncha ko‘rsatilmaydi */}
+            {MOBILE_APP_CONNECTED && result.credentials.length > 0 && (
               <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-900 text-sm space-y-3">
                 <p>
                   <b>Parollar faqat hozir ko‘rinadi.</b> Faylni yuklab oling va o‘quvchilarga tarqating — keyin ular ilovada parolni o‘zgartirishi mumkin.

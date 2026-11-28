@@ -89,14 +89,17 @@ export async function monthSalaries(month: string, onlyTeacherId?: string): Prom
       const courseIds = [...new Set(t.groups.map((g) => g.courseId))];
       const [lessons, revenue] = await Promise.all([
         prisma.lesson.count({ where: { teacherId: t.id, date: { gte: from, lt: to } } }),
-        studentIds.length
-          ? prisma.payment
-              .aggregate({
-                where: { status: PAID, createdAt: { gte: from, lt: to }, studentId: { in: studentIds }, courseId: { in: courseIds } },
+        // Foiz oylik: to‘lov paytida shu ustozga biriktirilgan to‘lovlar (guruh almashsa ham to‘g‘ri);
+        // biriktiruvsiz eski to‘lovlar — ustozning hozirgi guruhlari bo‘yicha
+        Promise.all([
+          prisma.payment.aggregate({ where: { status: PAID, createdAt: { gte: from, lt: to }, teacherId: t.id }, _sum: { amount: true } }),
+          studentIds.length
+            ? prisma.payment.aggregate({
+                where: { status: PAID, createdAt: { gte: from, lt: to }, teacherId: null, studentId: { in: studentIds }, courseId: { in: courseIds } },
                 _sum: { amount: true },
               })
-              .then((a) => a._sum.amount ?? 0)
-          : 0,
+            : null,
+        ]).then(([own, legacy]) => (own._sum.amount ?? 0) + (legacy?._sum.amount ?? 0)),
       ]);
       const metrics = { lessons, students: studentIds.length, revenue };
       const payout = t.payouts[0];

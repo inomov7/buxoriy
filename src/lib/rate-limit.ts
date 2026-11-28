@@ -1,3 +1,5 @@
+import { ipFromHeaders } from "@/lib/client-ip";
+
 /**
  * Oddiy xotiradagi cheklovchi (bitta server instansiyasi uchun).
  * Bir nechta instansiyada ishlatilsa, Redis kabi umumiy omborga o'tkazish kerak.
@@ -39,7 +41,7 @@ export function reset(key: string) {
 }
 
 export function clientIp(req: Request): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+  return ipFromHeaders(req.headers) ?? "unknown";
 }
 
 const WINDOW = 15 * 60 * 1000;

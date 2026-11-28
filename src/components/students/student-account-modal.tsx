@@ -10,13 +10,14 @@ import {
   Lock,
   Unlock,
   Loader2,
-  Smartphone,
   ShieldCheck,
   MessageSquare,
   Pencil,
   History,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/shared/confirm-modal";
+import { AppNotConnected } from "@/components/shared/app-not-connected";
+import { APP_NOT_CONNECTED_TEXT, MOBILE_APP_CONNECTED } from "@/lib/app-status";
 import { ParentAccess } from "@/components/students/parent-access";
 import { StudentDiscount } from "@/components/students/student-discount";
 
@@ -28,7 +29,6 @@ interface Account {
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
-  devices: number;
   notes: string | null;
   smsHistory: { id: string; purpose: string; status: string; createdAt: string; error: string | null }[];
   events: { id: string; action: string; createdAt: string; userAgent: string | null }[];
@@ -132,6 +132,15 @@ export function StudentAccountModal({
     } finally {
       setBusy(null);
     }
+  };
+
+  // Login/parol faqat mobil ilovaga kirish uchun — ilova ulanmaguncha bu amallar ishlamaydi
+  const appOnly = (fn: () => void) => () => {
+    if (!MOBILE_APP_CONNECTED) {
+      setMessage({ type: "error", text: `${APP_NOT_CONNECTED_TEXT}. Login va parol ilova ulangach ishlaydi.` });
+      return;
+    }
+    fn();
   };
 
   const copy = (text: string, key: string) => {
@@ -319,12 +328,6 @@ export function StudentAccountModal({
                     {account.lastLoginAt ? fmtDate(account.lastLoginAt) : "Hali kirmagan"}
                   </div>
                 </div>
-                <div>
-                  <div className="text-[hsl(var(--muted-foreground))]">Qurilmalar</div>
-                  <div className="font-semibold text-[hsl(var(--foreground))] flex items-center gap-1">
-                    <Smartphone className="w-3.5 h-3.5" /> {account.devices}
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -332,7 +335,7 @@ export function StudentAccountModal({
             <div className="grid sm:grid-cols-2 gap-2">
               <button
                 disabled={!!busy}
-                onClick={() => setPending("reset_sms")}
+                onClick={appOnly(() => setPending("reset_sms"))}
                 className={`${btn} bg-violet-600 hover:bg-violet-700 border-violet-600 text-white`}
               >
                 {busy === "reset_password" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -340,7 +343,7 @@ export function StudentAccountModal({
               </button>
               <button
                 disabled={!!busy}
-                onClick={() => setPending("reset")}
+                onClick={appOnly(() => setPending("reset"))}
                 className={`${btn} border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-[hsl(var(--foreground))]`}
               >
                 <KeyRound className="w-4 h-4" />
@@ -348,7 +351,7 @@ export function StudentAccountModal({
               </button>
               <button
                 disabled={!!busy}
-                onClick={sendLogin}
+                onClick={appOnly(sendLogin)}
                 className={`${btn} border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-[hsl(var(--foreground))]`}
               >
                 {busy === "send_login" ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
@@ -356,7 +359,7 @@ export function StudentAccountModal({
               </button>
               <button
                 disabled={!!busy}
-                onClick={() => setPending("logout_all")}
+                onClick={appOnly(() => setPending("logout_all"))}
                 className={`${btn} border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))] text-[hsl(var(--foreground))]`}
               >
                 <LogOut className="w-4 h-4" />
@@ -478,7 +481,7 @@ export function StudentAccountModal({
               </div>
             )}
 
-            <ParentAccess studentId={studentId} />
+            {MOBILE_APP_CONNECTED ? <ParentAccess studentId={studentId} /> : <AppNotConnected compact />}
             <StudentDiscount studentId={studentId} />
             <a
               href={`/api/v1/owner/contracts/${studentId}`}

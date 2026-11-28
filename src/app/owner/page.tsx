@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
 import {
   Users,
   UserCheck,
@@ -62,6 +63,8 @@ export default function OwnerDashboard() {
         .catch(() => {});
     };
 
+    // Jonli darslar mobil ilova bilan ishlaydi — ilova ulanmaguncha so‘ralmaydi
+    if (!MOBILE_APP_CONNECTED) return;
     fetchLive();
     const interval = setInterval(fetchLive, 4000);
     return () => clearInterval(interval);

@@ -32,30 +32,34 @@ export async function POST(req: NextRequest, { params }: Params) {
       ? 0
       : Math.round((payment.amount / payment.course.price) * payment.course.subscriptionDays);
 
-  const sub =
-    days > 0
-      ? await prisma.subscription.findFirst({
-          where: { studentId: payment.studentId, courseId: payment.courseId, status: { in: ["ACTIVE", "EXPIRED", "FROZEN"] } },
-          orderBy: { endDate: "desc" },
-        })
-      : null;
   const now = new Date();
-  const newEnd = sub ? new Date(sub.endDate.getTime() - days * 86_400_000) : null;
-
-  await prisma.$transaction([
-    prisma.payment.update({
-      where: { id },
+  // Atomar: to‘lov hali qabul qilingan holatda bo‘lsagina "REFUNDED" qilinadi. Ikki parallel so‘rovdan
+  // (ikki marta bosish, ikki xodim) faqat bittasi o‘tadi — abonement ikki marta qisqarmaydi.
+  // Abonement shu tranzaksiya ichida, da'vodan keyin o‘qiladi — parallel to‘lov uzaytirishi yo‘qolmaydi.
+  const result = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.payment.updateMany({
+      where: { id, status: { in: ["SUCCESS", "PARTIAL"] } },
       data: { status: "REFUNDED", refundedAt: now, refundReason: reason, refundedById: session.userId },
-    }),
-    ...(sub && newEnd
-      ? [
-          prisma.subscription.update({
-            where: { id: sub.id },
-            data: { endDate: newEnd, ...(newEnd < now && sub.status === "ACTIVE" ? { status: "EXPIRED" as const } : {}) },
-          }),
-        ]
-      : []),
-  ]);
+    });
+    if (claimed.count === 0) return null;
+    const sub =
+      days > 0
+        ? await tx.subscription.findFirst({
+            where: { studentId: payment.studentId, courseId: payment.courseId, status: { in: ["ACTIVE", "EXPIRED", "FROZEN"] } },
+            orderBy: { endDate: "desc" },
+          })
+        : null;
+    const newEnd = sub ? new Date(sub.endDate.getTime() - days * 86_400_000) : null;
+    if (sub && newEnd) {
+      await tx.subscription.update({
+        where: { id: sub.id },
+        data: { endDate: newEnd, ...(newEnd < now && sub.status === "ACTIVE" ? { status: "EXPIRED" as const } : {}) },
+      });
+    }
+    return { sub, newEnd };
+  });
+  if (!result) return NextResponse.json({ error: "Bu to‘lov allaqachon qaytarilgan" }, { status: 409 });
+  const { sub, newEnd } = result;
 
   await audit(session.userId, "PAYMENT_REFUND", "Payment", id, {
     oldValue: { status: payment.status, amount: payment.amount, subscriptionUntil: sub?.endDate },

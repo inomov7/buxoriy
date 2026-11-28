@@ -513,7 +513,7 @@ export default function TeachersPage() {
                     className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
                   />
                   <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">
-                    Bu raqam CRM va mobil ilovaga kirish uchun LOGIN bo&apos;lib xizmat qiladi.
+                    Bu raqam CRM ga kirish uchun LOGIN bo&apos;lib xizmat qiladi.
                   </p>
                 </div>
 

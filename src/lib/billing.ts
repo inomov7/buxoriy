@@ -1,6 +1,8 @@
 import { randomBytes } from "crypto";
 import type { PaymentProvider } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { resolvePaymentAttribution } from "@/lib/attribution";
+import { queueConversion } from "@/lib/meta-conversions";
 
 export class BillingError extends Error {}
 
@@ -32,6 +34,10 @@ export async function recordPayment(input: {
   method: string;
   months?: number;
   note?: string | null;
+  /** Qaysi guruh (ustoz) uchun to‘lov; berilmasa — o‘quvchining shu kursdagi guruhi */
+  groupId?: string | null;
+  /** Abonement necha kunga uzayadi (bo‘lib to‘lashda — to‘langan ulushga mutanosib); berilmasa — months × kurs kunlari */
+  days?: number;
 }) {
   const amount = Math.round(Number(input.amount));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
@@ -50,11 +56,18 @@ export async function recordPayment(input: {
     const course = await tx.course.findUnique({ where: { id: input.courseId } });
     if (!course) throw new BillingError("Kurs topilmadi");
 
+    // To‘lov paytidagi guruh/ustoz va lidni olib kelgan operator — keyin o‘zgarmaydi
+    const attribution = await resolvePaymentAttribution(tx, student.id, course.id, input.groupId);
+    if ("error" in attribution) throw new BillingError(attribution.error);
+
     const now = new Date();
     const payment = await tx.payment.create({
       data: {
         studentId: student.id,
         courseId: course.id,
+        groupId: attribution.groupId,
+        teacherId: attribution.teacherId,
+        salesOperatorId: attribution.salesOperatorId,
         amount,
         provider,
         status: "SUCCESS",
@@ -68,7 +81,7 @@ export async function recordPayment(input: {
       where: { studentId: student.id, courseId: course.id, status: "ACTIVE", endDate: { gt: now } },
       orderBy: { endDate: "desc" },
     });
-    const days = months * (course.subscriptionDays || 30);
+    const days = input.days !== undefined ? Math.max(0, Math.round(input.days)) : months * (course.subscriptionDays || 30);
     const base = current ? current.endDate : now;
     const endDate = new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 
@@ -89,6 +102,16 @@ export async function recordPayment(input: {
       },
       data: { status: "EXPIRED" },
     });
+
+    // To‘lov qilgan lid — sifatli (operator boshqacha baholamagan bo‘lsa)
+    if (attribution.leadId) {
+      const auto = await tx.lead.updateMany({
+        where: { id: attribution.leadId, quality: "UNRATED" },
+        data: { quality: "QUALIFIED", qualityReason: "To‘lov qildi", qualityAt: now },
+      });
+      // Meta'ga "Purchase" (summa bilan) — shu tranzaksiyada: to‘lov bekor bo‘lsa hodisa ham yo‘q
+      await queueConversion(attribution.leadId, auto.count ? ["QUALIFIED", "PURCHASE"] : ["PURCHASE"], { at: now, value: amount, db: tx });
+    }
 
     return { payment, subscription, student, course };
   });

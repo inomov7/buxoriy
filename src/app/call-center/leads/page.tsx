@@ -37,6 +37,9 @@ import { StatCard } from "@/components/shared/stat-card";
 import { useDragAutoScroll } from "@/lib/use-drag-auto-scroll";
 import { useToast } from "@/components/shared/toast";
 import { generatePasswords } from "@/lib/passwords";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
+import { LeadInsights, QualityBadge, type LeadQuality } from "@/components/leads/lead-insights";
+import Link from "next/link";
 
 type LeadStatus =
   | "UNREVIEWED"
@@ -72,7 +75,9 @@ interface Lead {
   rejectionReason?: string;
   callbackReason?: string;
   nextContactDate?: string;
-  createdAt: string;
+  createdAt: string;  quality?: LeadQuality;
+  campaign?: string | null;
+
 }
 
 // Qo'shimcha qayta aloqa sabablari
@@ -110,6 +115,7 @@ export const LEAD_PURPOSES = [
 
 export function getSourceBadgeStyle(source: string) {
   const s = source?.toUpperCase() || "";
+  if (s.includes("FACEBOOK")) return "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25";
   if (s.includes("INSTAGRAM")) return "bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/25";
   if (s.includes("TELEGRAM")) return "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25";
   if (s.includes("PHONE") || s.includes("QO'NG'IROQ")) return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25";
@@ -353,6 +359,7 @@ export default function CallCenterLeadsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSource, setSelectedSource] = useState<string>("ALL");
+  const [selectedQuality, setSelectedQuality] = useState<string>("ALL");
   const [selectedCourse, setSelectedCourse] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
   const [filterTab, setFilterTab] = useState<"unassigned" | "mine" | "all">("unassigned");
@@ -561,6 +568,7 @@ export default function CallCenterLeadsPage() {
       if (selectedSource !== "ALL") {
         const srcUpper = (l.source || "").toUpperCase();
         if (selectedSource === "INSTAGRAM" && !srcUpper.includes("INSTAGRAM")) return false;
+        if (selectedSource === "FACEBOOK" && !srcUpper.includes("FACEBOOK")) return false;
         if (selectedSource === "TELEGRAM" && !srcUpper.includes("TELEGRAM")) return false;
         if (selectedSource === "WEBSITE" && !srcUpper.includes("WEBSITE")) return false;
         if (selectedSource === "PHONE" && !srcUpper.includes("PHONE") && !srcUpper.includes("QO'NG'IROQ")) return false;
@@ -569,6 +577,9 @@ export default function CallCenterLeadsPage() {
         if (selectedSource === "OTHER" && srcUpper !== "OTHER") return false;
       }
 
+      // Sifat filtri
+      if (selectedQuality !== "ALL" && (l.quality ?? "UNRATED") !== selectedQuality) return false;
+
       // Course filter
       if (selectedCourse !== "ALL") {
         if (l.course !== selectedCourse) return false;
@@ -576,7 +587,7 @@ export default function CallCenterLeadsPage() {
 
       return true;
     });
-  }, [leads, filterTab, searchQuery, selectedSource, selectedCourse]);
+  }, [leads, filterTab, searchQuery, selectedSource, selectedQuality, selectedCourse]);
 
   // Map unmapped statuses to nearest kanban column
   const getColumnStatus = (status: LeadStatus): LeadStatus => {
@@ -606,7 +617,8 @@ export default function CallCenterLeadsPage() {
       const res = await fetch(`/api/v1/call-center/leads/${selectedDetailLead.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: chosenPassword, groupId: chosenGroup || undefined, note: groupNote || undefined }),
+        // Parol faqat mobil ilova uchun — ilova ulanmaguncha server o‘zi tasodifiy parol yaratadi
+        body: JSON.stringify({ password: MOBILE_APP_CONNECTED ? chosenPassword : undefined, groupId: chosenGroup || undefined, note: groupNote || undefined }),
       });
 
       const data = await res.json();
@@ -1185,12 +1197,35 @@ export default function CallCenterLeadsPage() {
               >
                 <option value="ALL">Manba: Barchasi</option>
                 <option value="INSTAGRAM">📸 Instagram</option>
+                <option value="FACEBOOK">📘 Facebook</option>
                 <option value="TELEGRAM">✈️ Telegram</option>
                 <option value="WEBSITE">🌐 Veb-sayt</option>
                 <option value="PHONE">📞 Qo&apos;ng&apos;iroq</option>
                 <option value="ADVERTISEMENT">📢 Reklama</option>
                 <option value="REFERRAL">👥 Tavsiya</option>
                 <option value="OTHER">📁 Boshqa</option>
+              </select>
+            </div>
+
+            <Link
+              href="/call-center/leads/duplicates"
+              className="h-10 px-3 inline-flex items-center rounded-xl border border-[hsl(var(--border))] text-xs font-medium hover:bg-[hsl(var(--muted))] whitespace-nowrap"
+              title="Bir xil raqamli lidlarni birlashtirish"
+            >
+              🔀 Takroriylar
+            </Link>
+
+            {/* Sifat filtri */}
+            <div className="relative flex-1 sm:flex-initial">
+              <select
+                value={selectedQuality}
+                onChange={(e) => setSelectedQuality(e.target.value)}
+                className="w-full sm:w-auto h-10 pl-3 pr-8 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs font-medium text-[hsl(var(--foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] cursor-pointer"
+              >
+                <option value="ALL">Sifat: Barchasi</option>
+                <option value="QUALIFIED">✅ Sifatli</option>
+                <option value="UNQUALIFIED">❌ Sifatsiz</option>
+                <option value="UNRATED">❔ Baholanmagan</option>
               </select>
             </div>
 
@@ -1391,6 +1426,17 @@ export default function CallCenterLeadsPage() {
                               {lead.source}
                             </span>
                           </div>
+
+                          {(lead.quality === "QUALIFIED" || lead.quality === "UNQUALIFIED" || lead.campaign) && (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <QualityBadge quality={lead.quality} />
+                              {lead.campaign && (
+                                <span className="text-[10px] text-[hsl(var(--muted-foreground))] truncate" title={lead.campaign}>
+                                  📣 {lead.campaign}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Course */}
                           <div className="flex items-center gap-1.5 text-xs text-[hsl(var(--foreground))] bg-[hsl(var(--muted))]/70 px-2.5 py-1.5 rounded-xl font-medium">
@@ -2471,6 +2517,13 @@ export default function CallCenterLeadsPage() {
                 </div>
               </div>
 
+              <LeadInsights
+                key={selectedDetailLead.id}
+                leadId={selectedDetailLead.id}
+                apiBase="/api/v1/call-center/leads"
+                onQualityChange={(q) => setLeads((prev) => prev.map((l) => (l.id === selectedDetailLead.id ? { ...l, quality: q } : l)))}
+              />
+
               {/* Student Conversion & Mobile Access Section */}
               <div className="p-4 rounded-2xl border border-blue-500/30 bg-gradient-to-br from-blue-500/10 via-indigo-500/5 to-purple-500/10 space-y-3">
                 <div className="flex items-center justify-between">
@@ -2480,10 +2533,12 @@ export default function CallCenterLeadsPage() {
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-[hsl(var(--foreground))]">
-                        O&apos;quvchiga aylantirish & Mobil ilovaga kirish
+                        {MOBILE_APP_CONNECTED ? <>O&apos;quvchiga aylantirish & Mobil ilovaga kirish</> : <>O&apos;quvchiga aylantirish</>}
                       </h4>
                       <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
-                        Talabaga login (telefon) va standart parol berib, SMS yuborish
+                        {MOBILE_APP_CONNECTED
+                          ? "Talabaga login (telefon) va standart parol berib, SMS yuborish"
+                          : "Lid o'quvchilar ro'yxatiga qo'shiladi; guruh tanlansa — ustozga so'rov ketadi"}
                       </p>
                     </div>
                   </div>
@@ -2502,7 +2557,7 @@ export default function CallCenterLeadsPage() {
                       <CheckCircle2 className="w-4 h-4" />
                       <span>
                         O&apos;quvchi hisobi yaratildi
-                        {convertResult.smsStatus === "sent"
+                        {!MOBILE_APP_CONNECTED ? "" : convertResult.smsStatus === "sent"
                           ? " va SMS yuborildi!"
                           : convertResult.smsStatus === "skipped"
                             ? " — SMS xizmati sozlanmagan, login/parolni qo'lda bering"
@@ -2510,6 +2565,7 @@ export default function CallCenterLeadsPage() {
                       </span>
                     </div>
 
+                    {MOBILE_APP_CONNECTED && <>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="p-2.5 rounded-lg bg-[hsl(var(--card))] border border-[hsl(var(--border))] flex items-center justify-between">
                         <div>
@@ -2553,6 +2609,7 @@ export default function CallCenterLeadsPage() {
                     <div className="text-[11px] text-[hsl(var(--muted-foreground))] bg-[hsl(var(--card))]/60 p-2 rounded-lg border border-[hsl(var(--border))]">
                       📲 <b>SMS matni:</b> {convertResult.smsMessage}
                     </div>
+                    </>}
                     {convertResult.groupRequest && (
                       <div
                         className={`text-[11px] p-2 rounded-lg border ${
@@ -2569,7 +2626,7 @@ export default function CallCenterLeadsPage() {
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    <div>
+                    {MOBILE_APP_CONNECTED && <div>
                       <div className="flex items-center justify-between text-xs font-semibold text-[hsl(var(--foreground))] mb-1.5">
                         <span>Standart parollardan birini tanlang:</span>
                         <button
@@ -2602,7 +2659,7 @@ export default function CallCenterLeadsPage() {
                           </button>
                         ))}
                       </div>
-                    </div>
+                    </div>}
 
                     {groupOptions.length > 0 && (
                       <div className="space-y-1.5">
@@ -2633,7 +2690,7 @@ export default function CallCenterLeadsPage() {
                       </div>
                     )}
 
-                    <div className="p-2.5 rounded-xl bg-[hsl(var(--background))] border border-[hsl(var(--border))] text-[11px] text-[hsl(var(--muted-foreground))] space-y-1">
+                    {MOBILE_APP_CONNECTED && <div className="p-2.5 rounded-xl bg-[hsl(var(--background))] border border-[hsl(var(--border))] text-[11px] text-[hsl(var(--muted-foreground))] space-y-1">
                       <div className="font-semibold text-[hsl(var(--foreground))] flex items-center gap-1">
                         <span>✉️ SMS xabarnoma ko&apos;rinishi:</span>
                       </div>
@@ -2643,7 +2700,7 @@ export default function CallCenterLeadsPage() {
                         Parol: <b className="text-blue-600">{chosenPassword}</b><br />
                         Ilovani yuklab oling va tizimga kiring.
                       </p>
-                    </div>
+                    </div>}
 
                     <button
                       type="button"
@@ -2652,11 +2709,11 @@ export default function CallCenterLeadsPage() {
                       className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-blue-500/20 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                     >
                       {isConverting ? (
-                        <span>Yaratilmoqda va SMS yuborilmoqda...</span>
+                        <span>{MOBILE_APP_CONNECTED ? "Yaratilmoqda va SMS yuborilmoqda..." : "Yaratilmoqda..."}</span>
                       ) : (
                         <>
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>O&apos;quvchiga aylantirish va SMS jo&apos;natish</span>
+                          <span>{MOBILE_APP_CONNECTED ? "O'quvchiga aylantirish va SMS jo'natish" : "O'quvchiga aylantirish"}</span>
                         </>
                       )}
                     </button>

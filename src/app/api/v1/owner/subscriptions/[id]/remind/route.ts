@@ -29,8 +29,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       : `${sub.course.name} abonementi ${sub.endDate.toLocaleDateString("ru-RU")} da tugaydi. To‘lov: ${sub.course.price.toLocaleString("ru-RU")} so‘m.`;
   const parents = (await parentUsersOf([sub.student.id])).get(sub.student.id) ?? [];
   const users = [sub.student.userId, ...parents];
-  const pushed = await notifyUsers(users, { type: "SUBSCRIPTION", title: "To‘lov eslatmasi", body: text, data: { screen: "payment" } }).catch(() => 0);
-  await telegramToUsers(users, `💳 ${centerName}: ${sub.student.user.firstName} — ${text}`).catch(() => 0);
+  await notifyUsers(users, { type: "SUBSCRIPTION", title: "To‘lov eslatmasi", body: text, data: { screen: "payment" } }).catch(() => 0);
+  const telegram = await telegramToUsers(users, `💳 ${centerName}: ${sub.student.user.firstName} — ${text}`).catch(() => 0);
   let sms: string | null = null;
   if (body.sms === true) {
     const r = await sendSms(sub.student.parentPhone ?? sub.student.user.phone, `${centerName}: ${sub.student.user.firstName} — ${text}`, {
@@ -39,6 +39,6 @@ export async function POST(req: NextRequest, { params }: Params) {
     });
     sms = r.status;
   }
-  await audit(session.userId, "SUBSCRIPTION_REMIND", "Subscription", id, { newValue: { pushed, sms } });
-  return NextResponse.json({ ok: true, pushed, sms });
+  await audit(session.userId, "SUBSCRIPTION_REMIND", "Subscription", id, { newValue: { telegram, sms } });
+  return NextResponse.json({ ok: true, telegram, sms });
 }

@@ -3,6 +3,7 @@ import { systemPrisma } from "@/lib/db";
 import { notifyUsers } from "@/lib/notify";
 import { checkLimit, clientIp, hit } from "@/lib/rate-limit";
 import { trialSlots } from "@/lib/trial-slots";
+import { afterNewLead } from "@/lib/lead-routing";
 
 /**
  * Sinov darsiga yozilish (markaz sahifasidan): { center_code, groupId, at, name, phone }.
@@ -33,9 +34,11 @@ export async function POST(req: NextRequest) {
   if (existing && !["PAID", "REJECTED"].includes(existing.status)) {
     await systemPrisma.lead.update({ where: { id: existing.id }, data: { status: "TRIAL_LESSON", nextContactDate: at, courseId: group?.courseId, note } });
   } else {
-    await systemPrisma.lead.create({
+    const lead = await systemPrisma.lead.create({
       data: { centerId: center.id, name, phone, source: "WEBSITE", status: "TRIAL_LESSON", courseId: group?.courseId, nextContactDate: at, note },
+      select: { id: true },
     });
+    void afterNewLead(lead.id).catch(() => 0);
   }
   const staff = await systemPrisma.user.findMany({ where: { centerId: center.id, isActive: true, role: { in: ["CALL_CENTER", "OWNER"] } }, select: { id: true } });
   await notifyUsers(staff.map((s) => s.id), { type: "NEW_LEAD", title: "Sinov darsiga yozilish", body: `${name} · ${phone} — ${group?.course.name}, ${when}` }).catch(() => 0);

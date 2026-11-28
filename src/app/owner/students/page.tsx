@@ -29,6 +29,7 @@ import { sendCredentialsSms, smsButtonLabel, type SmsUiStatus } from "@/lib/cred
 import { generatePasswords } from "@/lib/passwords";
 import { StudentAccountModal } from "@/components/students/student-account-modal";
 import { StudentImportModal } from "@/components/students/student-import-modal";
+import { MOBILE_APP_CONNECTED } from "@/lib/app-status";
 
 interface StudentData {
   id: string;
@@ -38,6 +39,7 @@ interface StudentData {
   groupName: string;
   courseName: string;
   teacherName: string;
+  operatorName?: string | null;
   subscription: { active: boolean; daysLeft: number | null; endDate: string } | null;
   status: "ACTIVE" | "DEBTOR" | "FROZEN" | "GRADUATED";
   enrolledAt: string;
@@ -157,7 +159,8 @@ export default function StudentsPage() {
           firstName,
           lastName,
           phone: newPhone.trim(),
-          password: newPassword.trim(),
+          // Parol faqat mobil ilovaga kirish uchun — ilova ulanmaguncha server o‘zi yaratadi
+          password: MOBILE_APP_CONNECTED ? newPassword.trim() : undefined,
           groupId: selectedGroupId || undefined,
         }),
       });
@@ -165,6 +168,20 @@ export default function StudentsPage() {
       const data = await res.json();
       if (res.ok) {
         const grp = availableGroups.find((g) => g.id === selectedGroupId);
+        if (!MOBILE_APP_CONNECTED) {
+          const name = data.studentName || newFullName.trim();
+          setStudentMsg({
+            type: "success",
+            text: data.pending
+              ? `${name} qo'shildi — guruhga qo'shish ustoz tasdig'ini kutmoqda`
+              : `${name} qo'shildi${grp ? ` · ${grp.name}` : ""}`,
+          });
+          setNewFullName("");
+          setNewPhone("");
+          setSelectedGroupId("");
+          fetchStudents();
+          return;
+        }
         setCreatedStudentResult({
           login: data.login || newPhone.trim(),
           password: data.password || newPassword.trim(),
@@ -233,7 +250,7 @@ export default function StudentsPage() {
       {importOpen && <StudentImportModal onClose={() => setImportOpen(false)} onDone={() => fetchStudents()} />}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${MOBILE_APP_CONNECTED ? "lg:grid-cols-4" : "lg:grid-cols-3"} gap-4`}>
         <StatCard
           title="Jami o'quvchilar"
           value={students.length.toString()}
@@ -248,13 +265,13 @@ export default function StudentsPage() {
           iconColor="text-red-500"
           iconBg="bg-red-50 dark:bg-red-950/40"
         />
-        <StatCard
+        {MOBILE_APP_CONNECTED && <StatCard
           title="Ilovadan foydalanadi"
           value={`${appUsers} / ${students.length}`}
           icon={Smartphone}
           iconColor="text-violet-500"
           iconBg="bg-violet-50 dark:bg-violet-950/40"
-        />
+        />}
         <StatCard
           title="O'rtacha davomat"
           value={avgAttendance}
@@ -312,14 +329,15 @@ export default function StudentsPage() {
                 <th className="px-6 py-4 font-semibold">Abonement</th>
                 <th className="px-6 py-4 font-semibold">Davomat</th>
                 <th className="px-6 py-4 font-semibold">Holat</th>
-                <th className="px-6 py-4 font-semibold">Ilova</th>
+                {MOBILE_APP_CONNECTED && <th className="px-6 py-4 font-semibold">Ilova</th>}
+                <th className="px-6 py-4 font-semibold">Operator</th>
                 <th className="px-6 py-4 font-semibold text-right">Hisob</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
               {filteredStudents.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">
+                  <td colSpan={MOBILE_APP_CONNECTED ? 9 : 8} className="px-6 py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">
                     {loading ? (
                       <Loader2 className="w-5 h-5 animate-spin mx-auto" />
                     ) : students.length === 0 ? (
@@ -419,7 +437,7 @@ export default function StudentsPage() {
                     )}
                   </td>
 
-                  <td className="px-6 py-4 text-xs">
+                  {MOBILE_APP_CONNECTED && <td className="px-6 py-4 text-xs">
                     {s.lastLoginAt ? (
                       <span className="text-emerald-600 dark:text-emerald-400 font-medium">
                         {new Date(s.lastLoginAt).toLocaleDateString("ru-RU")}
@@ -427,6 +445,10 @@ export default function StudentsPage() {
                     ) : (
                       <span className="text-[hsl(var(--muted-foreground))]">Kirmagan</span>
                     )}
+                  </td>}
+
+                  <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
+                    {s.operatorName ?? "—"}
                   </td>
 
                   <td className="px-6 py-4 text-right">
@@ -470,7 +492,7 @@ export default function StudentsPage() {
                   <p className="text-xs text-[hsl(var(--muted-foreground))]">
                     {createdStudentResult
                       ? "O'quvchiga taqdim etiladigan login va parol"
-                      : "O'quvchi ma'lumotlari va ilovaga kirish paroli"}
+                      : MOBILE_APP_CONNECTED ? "O'quvchi ma'lumotlari va ilovaga kirish paroli" : "O'quvchi ma'lumotlari"}
                   </p>
                 </div>
               </div>
@@ -652,12 +674,12 @@ export default function StudentsPage() {
                     className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
                   />
                   <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">
-                    Bu raqam mobil ilovaga va CRM ga kirish uchun LOGIN bo&apos;ladi.
+                    {MOBILE_APP_CONNECTED ? "Bu raqam mobil ilovaga kirish uchun LOGIN bo'ladi." : "O'quvchining asosiy aloqa raqami."}
                   </p>
                 </div>
 
-                {/* Password field with Generator and Eye toggle */}
-                <div className="space-y-2">
+                {/* Password field with Generator and Eye toggle — faqat mobil ilova ulanganda */}
+                {MOBILE_APP_CONNECTED && <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-[hsl(var(--foreground))]">
                       Ilovaga kirish paroli *
@@ -719,7 +741,7 @@ export default function StudentsPage() {
                       ))}
                     </div>
                   </div>
-                </div>
+                </div>}
 
                 <div>
                   <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">

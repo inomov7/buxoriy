@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { ipFromHeaders } from "@/lib/client-ip";
 
 /**
  * Faoliyat tarixiga yozuv. Hech qachon asosiy amalni buzmaydi (xato bo'lsa faqat log).
@@ -19,7 +20,7 @@ export async function audit(
     let userAgent: string | null = null;
     try {
       const h = await headers();
-      ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip");
+      ip = ipFromHeaders(h);
       userAgent = h.get("user-agent")?.slice(0, 300) ?? null;
     } catch {
       // so'rov kontekstidan tashqarida chaqirilgan

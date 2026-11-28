@@ -23,6 +23,7 @@ interface CallCenterStudent {
   groupName: string;
   courseName: string;
   teacherName: string;
+  operatorName?: string | null;
   balance: number;
   status: "ACTIVE" | "DEBTOR" | "FROZEN";
 }
@@ -133,6 +134,11 @@ export default function CallCenterStudentsPage() {
               <div className="flex items-center justify-between">
                 <span>O&apos;qituvchi:</span>
                 <span className="font-medium text-[hsl(var(--foreground))]">{s.teacherName}</span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span>Operator:</span>
+                <span className="font-medium text-[hsl(var(--foreground))]">{s.operatorName ?? "—"}</span>
               </div>
 
               <div className="flex items-center justify-between pt-1">

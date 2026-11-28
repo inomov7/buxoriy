@@ -31,6 +31,8 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const { session, error } = await authorize(["OWNER"]);
   if (error) return error;
   const { id } = await params;
+  const room = await prisma.room.findUnique({ where: { id }, select: { id: true } });
+  if (!room) return NextResponse.json({ error: "Xona topilmadi" }, { status: 404 });
   const used = await prisma.group.count({ where: { roomId: id, status: "ACTIVE" } });
   if (used) return NextResponse.json({ error: `Bu xonada ${used} ta faol guruh bor` }, { status: 409 });
   await prisma.room.update({ where: { id }, data: { isActive: false } });

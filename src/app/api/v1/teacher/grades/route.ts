@@ -55,7 +55,10 @@ export async function POST(req: NextRequest) {
     if (!session || !["OWNER", "TEACHER"].includes(session.role)) {
       return NextResponse.json({ error: "Ruxsat yo'q" }, { status: 401 });
     }
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
+    }
     const { studentId, lessonId: incomingLessonId, groupId, grade, comment } = body;
 
     // Bahoni qo'ygan foydalanuvchi — har doim sessiyadan (body'dan emas)

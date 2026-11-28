@@ -41,6 +41,8 @@ import { StatCard } from "@/components/shared/stat-card";
 import { useDragAutoScroll } from "@/lib/use-drag-auto-scroll";
 import { useToast } from "@/components/shared/toast";
 import { generatePasswords } from "@/lib/passwords";
+import { LeadInsights, QualityBadge, type LeadQuality } from "@/components/leads/lead-insights";
+import Link from "next/link";
 
 
 type LeadStatus =
@@ -72,7 +74,9 @@ interface Lead {
   rejectionReason?: string;
   callbackReason?: string;
   nextContactDate?: string;
-  createdAt: string;
+  createdAt: string;  quality?: LeadQuality;
+  campaign?: string | null;
+
 }
 
 // Qo'shimcha qayta aloqa sabablari
@@ -110,6 +114,7 @@ export const LEAD_PURPOSES = [
 
 export function getSourceBadgeStyle(source: string) {
   const s = source?.toUpperCase() || "";
+  if (s.includes("FACEBOOK")) return "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25";
   if (s.includes("INSTAGRAM")) return "bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/25";
   if (s.includes("TELEGRAM")) return "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25";
   if (s.includes("PHONE") || s.includes("QO'NG'IROQ")) return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25";
@@ -344,6 +349,7 @@ export default function OwnerLeadsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSource, setSelectedSource] = useState<string>("ALL");
+  const [selectedQuality, setSelectedQuality] = useState<string>("ALL");
   const [selectedCourse, setSelectedCourse] = useState<string>("ALL");
   const [selectedOperator, setSelectedOperator] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
@@ -553,6 +559,7 @@ export default function OwnerLeadsPage() {
       if (selectedSource !== "ALL") {
         const srcUpper = (l.source || "").toUpperCase();
         if (selectedSource === "INSTAGRAM" && !srcUpper.includes("INSTAGRAM")) return false;
+        if (selectedSource === "FACEBOOK" && !srcUpper.includes("FACEBOOK")) return false;
         if (selectedSource === "TELEGRAM" && !srcUpper.includes("TELEGRAM")) return false;
         if (selectedSource === "WEBSITE" && !srcUpper.includes("WEBSITE")) return false;
         if (selectedSource === "PHONE" && !srcUpper.includes("PHONE") && !srcUpper.includes("QO'NG'IROQ")) return false;
@@ -560,6 +567,9 @@ export default function OwnerLeadsPage() {
         if (selectedSource === "REFERRAL" && !srcUpper.includes("REFERRAL") && !srcUpper.includes("TAVSIYA")) return false;
         if (selectedSource === "OTHER" && srcUpper !== "OTHER") return false;
       }
+
+      // Sifat filtri
+      if (selectedQuality !== "ALL" && (l.quality ?? "UNRATED") !== selectedQuality) return false;
 
       // Course filter
       if (selectedCourse !== "ALL") {
@@ -577,7 +587,7 @@ export default function OwnerLeadsPage() {
 
       return true;
     });
-  }, [leads, searchQuery, selectedSource, selectedCourse, selectedOperator]);
+  }, [leads, searchQuery, selectedSource, selectedQuality, selectedCourse, selectedOperator]);
 
   // Map unmapped statuses to nearest kanban column
   const getColumnStatus = (status: LeadStatus): LeadStatus => {
@@ -1079,12 +1089,35 @@ export default function OwnerLeadsPage() {
               >
                 <option value="ALL">Manba: Barchasi</option>
                 <option value="INSTAGRAM">📸 Instagram</option>
+                <option value="FACEBOOK">📘 Facebook</option>
                 <option value="TELEGRAM">✈️ Telegram</option>
                 <option value="WEBSITE">🌐 Veb-sayt</option>
                 <option value="PHONE">📞 Qo&apos;ng&apos;iroq</option>
                 <option value="ADVERTISEMENT">📢 Reklama</option>
                 <option value="REFERRAL">👥 Tavsiya</option>
                 <option value="OTHER">📁 Boshqa</option>
+              </select>
+            </div>
+
+            <Link
+              href="/owner/leads/duplicates"
+              className="h-10 px-3 inline-flex items-center rounded-xl border border-[hsl(var(--border))] text-xs font-medium hover:bg-[hsl(var(--muted))] whitespace-nowrap"
+              title="Bir xil raqamli lidlarni birlashtirish"
+            >
+              🔀 Takroriylar
+            </Link>
+
+            {/* Sifat filtri */}
+            <div className="relative flex-1 sm:flex-initial">
+              <select
+                value={selectedQuality}
+                onChange={(e) => setSelectedQuality(e.target.value)}
+                className="w-full sm:w-auto h-10 pl-3 pr-8 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-xs font-medium text-[hsl(var(--foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--ring))] cursor-pointer"
+              >
+                <option value="ALL">Sifat: Barchasi</option>
+                <option value="QUALIFIED">✅ Sifatli</option>
+                <option value="UNQUALIFIED">❌ Sifatsiz</option>
+                <option value="UNRATED">❔ Baholanmagan</option>
               </select>
             </div>
 
@@ -1302,6 +1335,17 @@ export default function OwnerLeadsPage() {
                               {lead.source}
                             </span>
                           </div>
+
+                          {(lead.quality === "QUALIFIED" || lead.quality === "UNQUALIFIED" || lead.campaign) && (
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <QualityBadge quality={lead.quality} />
+                              {lead.campaign && (
+                                <span className="text-[10px] text-[hsl(var(--muted-foreground))] truncate" title={lead.campaign}>
+                                  📣 {lead.campaign}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Course */}
                           <div className="flex items-center gap-1.5 text-xs text-[hsl(var(--foreground))] bg-[hsl(var(--muted))]/70 px-2.5 py-1.5 rounded-xl font-medium">
@@ -2448,6 +2492,13 @@ export default function OwnerLeadsPage() {
                   </div>
                 </div>
               </div>
+
+              <LeadInsights
+                key={selectedDetailLead.id}
+                leadId={selectedDetailLead.id}
+                apiBase="/api/v1/owner/leads"
+                onQualityChange={(q) => setLeads((prev) => prev.map((l) => (l.id === selectedDetailLead.id ? { ...l, quality: q } : l)))}
+              />
 
               {/* Callback Info Banner if scheduled */}
               {selectedDetailLead.nextContactDate && (

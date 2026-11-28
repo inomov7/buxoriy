@@ -2,6 +2,7 @@ import type { CallDirection, PhoneCall, Prisma } from "@prisma/client";
 import { systemPrisma } from "@/lib/db";
 import { notifyUsers } from "@/lib/notify";
 import { fetchHistory, getPbxConfig, type PbxConfig, type PbxHistoryItem } from "@/lib/onlinepbx";
+import { markFirstContact } from "@/lib/lead-routing";
 
 /**
  * IP-telefoniya hodisalari → `PhoneCall` jurnali.
@@ -232,6 +233,8 @@ async function applyCallEventNow(centerId: string, ev: CallEvent): Promise<Phone
   }
 
   if (call.endedAt && (!existing || !existing.endedAt || existing.status !== call.status)) await afterCallEnded(call, !existing?.endedAt);
+  // Chiquvchi qo‘ng‘iroq yoki javob berilgan kiruvchi — lid bilan bog‘lanildi (javob vaqti to‘xtaydi)
+  if (call.leadId && (call.direction === "OUTBOUND" || call.answeredAt)) await markFirstContact(call.leadId).catch(() => 0);
   return call;
 }
 
@@ -284,8 +287,7 @@ async function afterCallEnded(call: PhoneCall, firstTime: boolean) {
   if (staff.length) {
     await notifyUsers(
       staff.map((s) => s.id),
-      { type: "CALLBACK", title: "Javob berilmagan qo‘ng‘iroq", body: `${lead?.name ?? "Mijoz"} · ${call.clientPhone}`, data: { phone: call.clientPhone } },
-      { persist: true }
+      { type: "CALLBACK", title: "Javob berilmagan qo‘ng‘iroq", body: `${lead?.name ?? "Mijoz"} · ${call.clientPhone}`, data: { phone: call.clientPhone } }
     ).catch(() => 0);
   }
 }

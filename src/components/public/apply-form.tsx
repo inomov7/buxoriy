@@ -17,10 +17,17 @@ export function ApplyForm({ code, courses }: { code: string; courses: string[] }
     setState("busy");
     setError(null);
     try {
-      const res = await fetch("/api/v1/mobile/apply", {
+      const res = await fetch("/api/v1/public/apply", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, center_code: code, channel: "web" }),
+        // Reklama/landing UTM belgilari sahifa manzilidan (masalan ?utm_source=instagram&utm_campaign=kuz)
+        body: JSON.stringify({
+          ...form,
+          center_code: code,
+          ...Object.fromEntries(
+            [...new URLSearchParams(window.location.search)].filter(([k]) => /^utm_(source|medium|campaign|content|term)$/.test(k))
+          ),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Yuborib bo‘lmadi");

@@ -1,0 +1,46 @@
+# Production: ilova + PostgreSQL. Ishga tushirish: deploy/README.md
+# .env da: POSTGRES_PASSWORD, JWT_SECRET, SETTINGS_ENCRYPTION_KEY, PUBLIC_BASE_URL va boshqalar.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: edu_crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env da berilishi shart}
+      POSTGRES_DB: edu_crm
+      TZ: Asia/Tashkent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edu_crm -d edu_crm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_APP_URL: ${PUBLIC_BASE_URL:-}
+        NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://edu_crm:${POSTGRES_PASSWORD}@db:5432/edu_crm
+      UPLOAD_DIR: /app/uploads
+      BACKUP_DIR: /app/backups
+      NODE_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+      - backups:/app/backups
+    # Faqat nginx orqali (tashqaridan to‘g‘ridan-to‘g‘ri ochilmaydi — IP limitlari to‘g‘ri ishlashi uchun)
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata:
+  uploads:
+  backups:

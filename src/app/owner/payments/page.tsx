@@ -28,6 +28,10 @@ interface PaymentData {
   status: "PAID" | "PENDING" | "REFUNDED";
   paidAt: string;
   receiptNumber: string;
+  // To‘lov paytidagi biriktiruv
+  groupName: string | null;
+  teacherName: string | null;
+  salesOperatorName: string | null;
 }
 
 interface PaymentOptions {
@@ -37,6 +41,7 @@ interface PaymentOptions {
     price: number;
     subscriptionDays: number;
     tariffs?: { id: string; name: string; months: number; price: number }[];
+    groups?: { id: string; name: string; teacher: string }[];
   }[];
   students: {
     id: string;
@@ -44,6 +49,7 @@ interface PaymentOptions {
     phone: string;
     discountPercent?: number;
     groups: string[];
+    groupOptions?: { id: string; name: string; courseId: string; teacher: string }[];
     courseIds: string[];
     subscriptions: { courseId: string; endDate: string }[];
   }[];
@@ -64,6 +70,7 @@ export default function PaymentsPage() {
   const [courseId, setCourseId] = useState("");
   const [months, setMonths] = useState(1);
   const [tariffId, setTariffId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [quote, setQuote] = useState<{
     base: number;
     total: number;
@@ -137,6 +144,7 @@ export default function PaymentsPage() {
     const st = options?.students.find((s) => s.id === id);
     const firstCourse = options?.courses.find((c) => !st?.courseIds.length || st.courseIds.includes(c.id));
     setCourseId(firstCourse?.id ?? "");
+    setGroupId(st?.groupOptions?.find((g) => g.courseId === firstCourse?.id)?.id ?? "");
     setAmount(firstCourse ? String(firstCourse.price * months) : "");
   };
 
@@ -164,6 +172,9 @@ export default function PaymentsPage() {
                 status: p.status === "SUCCESS" || p.status === "PARTIAL" ? "PAID" : p.status,
                 paidAt: `${p.date || ""} ${p.time || ""}`.trim() || "Yaqinda",
                 receiptNumber: p.receiptNumber || "TRX",
+                groupName: p.groupName ?? null,
+                teacherName: p.teacherName ?? null,
+                salesOperatorName: p.salesOperatorName ?? null,
               };
             })
           );
@@ -231,6 +242,7 @@ export default function PaymentsPage() {
           courseId,
           months: effectiveMonths,
           tariffId: tariffId || undefined,
+          groupId: groupId || undefined,
           amount: parseInt(amount) || 0,
           method,
         }),
@@ -368,6 +380,8 @@ export default function PaymentsPage() {
                 <th className="px-6 py-4 font-semibold">Usul</th>
                 <th className="px-6 py-4 font-semibold">Holat</th>
                 <th className="px-6 py-4 font-semibold">Sana</th>
+                <th className="px-6 py-4 font-semibold">Ustoz</th>
+                <th className="px-6 py-4 font-semibold">Operator</th>
                 <th className="px-6 py-4 font-semibold"></th>
               </tr>
             </thead>
@@ -410,6 +424,19 @@ export default function PaymentsPage() {
                   </td>
                   <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
                     {p.paidAt}
+                  </td>
+                  <td className="px-6 py-4 text-xs">
+                    {p.teacherName ? (
+                      <>
+                        <span className="font-semibold text-[hsl(var(--foreground))] block">{p.teacherName}</span>
+                        {p.groupName && <span className="text-[hsl(var(--muted-foreground))]">{p.groupName}</span>}
+                      </>
+                    ) : (
+                      <span className="text-[hsl(var(--muted-foreground))]">Biriktirilmagan</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 text-xs text-[hsl(var(--muted-foreground))]">
+                    {p.salesOperatorName ?? "—"}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <a href={`/api/v1/owner/receipts/${p.id}`} target="_blank" rel="noreferrer" className="text-xs text-[hsl(var(--primary))] hover:underline mr-3">
@@ -511,6 +538,7 @@ export default function PaymentsPage() {
                     onChange={(e) => {
                       setCourseId(e.target.value);
                       setTariffId("");
+                      setGroupId(selectedStudent?.groupOptions?.find((g) => g.courseId === e.target.value)?.id ?? "");
                       const c = options?.courses.find((x) => x.id === e.target.value);
                       if (c) setAmount(String(c.price * months));
                     }}
@@ -546,6 +574,28 @@ export default function PaymentsPage() {
                   </select>
                 </div>
               </div>
+
+              {selectedCourse && (
+                <div>
+                  <label className="text-xs font-semibold text-[hsl(var(--foreground))] block mb-1">Guruh / ustoz</label>
+                  <select
+                    value={groupId}
+                    onChange={(e) => setGroupId(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm text-[hsl(var(--foreground))] focus:ring-2 focus:ring-[hsl(var(--ring))] outline-none"
+                  >
+                    <option value="">Guruhsiz — o‘quvchi guruhga qo‘shilganda biriktiriladi</option>
+                    {(selectedCourse.groups ?? []).map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} — {g.teacher}
+                        {selectedStudent?.groupOptions?.some((o) => o.id === g.id) ? " (o‘quvchi guruhi)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[hsl(var(--muted-foreground))] mt-1">
+                    To‘lov shu ustozga biriktirilib saqlanadi — keyin guruh almashsa ham tarix o‘zgarmaydi.
+                  </p>
+                </div>
+              )}
 
               {courseTariffs.length > 0 && (
                 <div>

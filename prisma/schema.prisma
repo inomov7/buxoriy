@@ -62,7 +62,6 @@ model User {
   uploadedFiles      LibraryFile[]       @relation("UploadedBy")
   leadActivities     LeadActivity[]
   grades             Grade[]             @relation("GradedBy")
-  deviceTokens       DeviceToken[]
   passwordResets     PasswordReset[]
   smsLogs            SmsLog[]            @relation("SmsSentBy")
   announcements      Announcement[]      @relation("AnnouncementAuthor")
@@ -179,6 +178,7 @@ model Course {
   leads         Lead[]
   subscriptions Subscription[]
   payments      Payment[]
+  installmentPlans InstallmentPlan[]
   libraryFiles  LibraryFile[]
   tariffs       CourseTariff[]
 
@@ -207,6 +207,7 @@ model Teacher {
   homeworks  Homework[]
   salaryRule SalaryRule?
   payouts    SalaryPayout[]
+  payments   Payment[]
 }
 
 model TeacherSubject {
@@ -245,6 +246,7 @@ model Student {
   grades              Grade[]
   subscriptions       Subscription[]
   payments            Payment[]
+  installmentPlans    InstallmentPlan[]
   homeworkSubmissions HomeworkSubmission[]
   // O'sish moduli
   referralCode        String?              @unique
@@ -278,6 +280,7 @@ model CallCenterOperator {
   leads     Lead[]
   callbacks Callback[]
   payments  Payment[]  @relation("ProcessedByOperator")
+  sales     Payment[]  @relation("SalesOperator")
 }
 
 // ============================================
@@ -286,6 +289,7 @@ model CallCenterOperator {
 
 enum LeadSource {
   INSTAGRAM
+  FACEBOOK
   TELEGRAM
   PHONE
   WEBSITE
@@ -312,21 +316,31 @@ enum LeadStatus {
 }
 
 model Lead {
-  id              String     @id @default(cuid())
+  id              String      @id @default(cuid())
   centerId        String?
   name            String
   phone           String
   instagram       String?
-  source          LeadSource @default(OTHER)
+  source          LeadSource  @default(OTHER)
   courseId        String?
   operatorId      String?
-  status          LeadStatus @default(UNREVIEWED)
+  status          LeadStatus  @default(UNREVIEWED)
   nextContactDate DateTime?
   note            String?
   rejectionReason String?
   callbackReason  String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  // Lid sifati (operator baholaydi): reklama qanday lid keltirayotganini ko‘rish uchun
+  quality         LeadQuality @default(UNRATED)
+  qualityReason   String?
+  qualityAt       DateTime?
+  qualityById     String?
+  // Javob vaqti: operatorga biriktirilgan va birinchi bog‘lanilgan vaqt, SLA ogohlantirishi
+  assignedAt      DateTime?
+  firstContactAt  DateTime?
+  slaWarnedAt     DateTime?
+  reassignCount   Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   course     Course?             @relation(fields: [courseId], references: [id])
   operator   CallCenterOperator? @relation(fields: [operatorId], references: [id])
@@ -334,8 +348,11 @@ model Lead {
   activities LeadActivity[]
   callbacks  Callback[]
   phoneCalls PhoneCall[]
+  adInfo     LeadAdInfo?
+  conversions MetaConversionEvent[]
 
   @@index([phone])
+  @@index([quality])
   @@index([operatorId, status])
   @@index([status])
   @@index([createdAt])
@@ -413,6 +430,7 @@ model Group {
   videoRooms VideoRoom[]
   homeworks  Homework[]
   overrides  LessonOverride[]
+  payments   Payment[]
 
   @@index([courseId])
   @@index([teacherId])
@@ -589,32 +607,42 @@ enum PaymentProvider {
 }
 
 model Payment {
-  id            String          @id @default(cuid())
-  studentId     String
-  courseId      String
-  operatorId    String?
-  amount        Int
-  provider      PaymentProvider @default(CASH)
-  transactionId String?
-  status        PaymentStatus   @default(PENDING)
-  note          String?
-  paidAt        DateTime?
+  id              String          @id @default(cuid())
+  studentId       String
+  courseId        String
+  operatorId      String?
+  amount          Int
+  provider        PaymentProvider @default(CASH)
+  transactionId   String?
+  status          PaymentStatus   @default(PENDING)
+  note            String?
+  paidAt          DateTime?
   // Qaytarish (REFUNDED): sabab, kim va qachon
-  refundedAt    DateTime?
-  refundReason  String?
-  refundedById  String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  refundedAt      DateTime?
+  refundReason    String?
+  refundedById    String?
+  // To‘lov paytidagi biriktiruv: qaysi guruh/ustozga to‘langani va lidni qaysi operator olib kelgani.
+  // Keyin o‘quvchi guruhini almashtirsa ham tarix shu yerda saqlanadi (oylik, KPI, mobil ilova uchun).
+  groupId         String?
+  teacherId       String?
+  salesOperatorId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  student  Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  course   Course              @relation(fields: [courseId], references: [id])
-  operator CallCenterOperator? @relation("ProcessedByOperator", fields: [operatorId], references: [id])
+  student       Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course        Course              @relation(fields: [courseId], references: [id])
+  operator      CallCenterOperator? @relation("ProcessedByOperator", fields: [operatorId], references: [id])
+  group         Group?              @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  teacher       Teacher?            @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  salesOperator CallCenterOperator? @relation("SalesOperator", fields: [salesOperatorId], references: [id], onDelete: SetNull)
 
   @@index([studentId, status])
   @@index([courseId])
   @@index([status])
   @@index([createdAt])
   @@index([paidAt])
+  @@index([teacherId])
+  @@index([salesOperatorId])
 }
 
 // ============================================
@@ -872,21 +900,8 @@ model AuditLog {
 }
 
 // ============================================
-// PUSH / SMS / E'LONLAR
+// SMS / E'LONLAR
 // ============================================
-
-model DeviceToken {
-  id        String   @id @default(cuid())
-  userId    String
-  token     String   @unique
-  platform  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
 
 enum SmsStatus {
   SENT
@@ -914,17 +929,18 @@ model SmsLog {
 }
 
 model Announcement {
-  id          String   @id @default(cuid())
-  centerId    String?
-  title       String
-  body        String
-  groupId     String?
-  channels    String[]
-  recipients  Int      @default(0)
-  pushSent    Int      @default(0)
-  smsSent     Int      @default(0)
-  createdById String
-  createdAt   DateTime @default(now())
+  id           String   @id @default(cuid())
+  centerId     String?
+  title        String
+  body         String
+  groupId      String?
+  channels     String[]
+  recipients   Int      @default(0)
+  pushSent     Int      @default(0) // eski: mobil ilova push (endi yozilmaydi)
+  telegramSent Int      @default(0)
+  smsSent      Int      @default(0)
+  createdById  String
+  createdAt    DateTime @default(now())
 
   createdBy User @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: Cascade)
 
@@ -985,6 +1001,26 @@ model CenterSettings {
   siblingDiscountPercent  Int       @default(0)
   // Shartnoma shartlari (o‘quvchi shartnomasi PDF'iga kiradi; bo‘sh — standart matn)
   contractTerms           String?
+  // Universal lid webhook'i (Zapier, Make, sayt formasi): /api/v1/leads/inbound/<token>
+  leadWebhookToken        String?   @unique
+  // Lidlarni avtomatik biriktirish: "off" | "round_robin" | "least_loaded"; qatnashadigan operatorlar (bo‘sh — hammasi)
+  leadAssignMode          String    @default("off")
+  leadAssignOperatorIds   Json?
+  leadAssignCursor        Int       @default(0)
+  // Javob vaqti nazorati (SLA): N daqiqada bog‘lanilmasa ogohlantirish, M daqiqada boshqa operatorga
+  leadSlaMinutes          Int       @default(5)
+  leadReassignMinutes     Int       @default(15)
+  leadWorkStart           String    @default("09:00")
+  leadWorkEnd             String    @default("21:00")
+  // Yangi lidga avtomatik SMS javob
+  leadAutoReply           Boolean   @default(false)
+  leadAutoReplyText       String?
+  // Operator bonusi: har to‘lagan yangi o‘quvchi uchun so‘m va/yoki to‘lovlardan foiz
+  operatorBonusPerStudent Int       @default(0)
+  operatorBonusPercent    Int       @default(0)
+  // Guruhda joy bo‘shasa — navbatdagilarga avtomatik SMS taklif
+  waitlistAutoOffer       Boolean   @default(false)
+  waitlistOfferText       String?
   updatedAt               DateTime  @updatedAt
 }
 
@@ -1837,4 +1873,251 @@ model GroupJoinRequest {
   @@index([centerId, status])
   @@index([groupId, status])
   @@index([studentId])
+}
+
+// ============================================
+// REKLAMA LIDLARI (Instagram / Facebook Lead Ads, webhook)
+// ============================================
+
+enum LeadQuality {
+  UNRATED
+  QUALIFIED
+  UNQUALIFIED
+}
+
+/// Lid qaysi reklamadan kelgani: platforma, kampaniya, reklama, forma va formadagi javoblar.
+model LeadAdInfo {
+  id           String    @id @default(cuid())
+  leadId       String    @unique
+  centerId     String?
+  channel      String // "meta" | "webhook"
+  platform     String? // instagram | facebook | messenger | whatsapp | boshqa
+  externalId   String? // Meta leadgen_id yoki tashqi tizimdagi id (takrorlanmaslik uchun)
+  pageId       String?
+  pageName     String?
+  formId       String?
+  formName     String?
+  campaignId   String?
+  campaignName String?
+  adsetId      String?
+  adsetName    String?
+  adId         String?
+  adName       String?
+  answers      Json?
+  submittedAt  DateTime?
+  // Sayt/landing UTM belgilari
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmContent   String?
+  utmTerm      String?
+  createdAt    DateTime  @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([centerId, externalId])
+  @@index([centerId, campaignId])
+  @@index([centerId, createdAt])
+}
+
+enum MetaPageStatus {
+  ACTIVE
+  ERROR
+  DISCONNECTED
+}
+
+/// Markazga ulangan Facebook sahifasi (Instagram reklama lidlari ham sahifa orqali keladi).
+model MetaPage {
+  id            String         @id @default(cuid())
+  centerId      String?
+  pageId        String         @unique
+  name          String
+  accessToken   String // shifrlangan sahifa tokeni
+  connectedVia  String // "oauth" | "manual"
+  appId         String? // qaysi Facebook ilovasi orqali ulangan (appsecret_proof uchun)
+  connectedById String?
+  status        MetaPageStatus @default(ACTIVE)
+  subscribed    Boolean        @default(false) // leadgen webhook'iga obuna
+  lastError     String?
+  lastErrorAt   DateTime?
+  lastLeadAt    DateTime?
+  lastSyncAt    DateTime?
+  forms         Json? // [{ id, name, status }]
+  formsSyncedAt DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([centerId])
+  @@index([status])
+}
+
+enum MetaEventStatus {
+  PENDING
+  DONE
+  FAILED
+  IGNORED
+}
+
+/// Kirish qutisi: Meta'dan kelgan har bir lid avval shu yerga yoziladi, keyin qayta ishlanadi.
+/// Xato bo‘lsa qayta urinadi — lid yo‘qolmaydi va ikki marta yaratilmaydi (leadgenId unique).
+model MetaLeadEvent {
+  id            String          @id @default(cuid())
+  centerId      String?
+  leadgenId     String          @unique
+  pageId        String
+  formId        String?
+  adId          String?
+  via           String // "webhook" | "sync"
+  status        MetaEventStatus @default(PENDING)
+  attempts      Int             @default(0)
+  nextAttemptAt DateTime        @default(now())
+  lastError     String?
+  leadId        String?
+  duplicate     Boolean         @default(false)
+  receivedAt    DateTime        @default(now())
+  processedAt   DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([centerId, receivedAt])
+}
+
+// ============================================
+// META CONVERSIONS API — lid bosqichlarini Meta'ga qaytarish (reklama sifatli lidga optimallashadi)
+// ============================================
+
+enum ConversionStage {
+  LEAD
+  QUALIFIED
+  DISQUALIFIED
+  ENROLLED
+  PURCHASE
+}
+
+enum ConversionStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// Markazning Meta Dataset (Pixel) sozlamasi: Events Manager'dagi Dataset ID va Conversions API tokeni.
+model MetaConversionConfig {
+  id            String    @id @default(cuid())
+  centerId      String?   @unique
+  datasetId     String
+  accessToken   String // shifrlangan
+  testEventCode String?
+  enabled       Boolean   @default(true)
+  lastSentAt    DateTime?
+  lastError     String?
+  lastErrorAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Chiqish qutisi: har bir lid bosqichi bir marta yuboriladi, xato bo‘lsa qayta urinadi.
+model MetaConversionEvent {
+  id            String           @id @default(cuid())
+  centerId      String?
+  leadId        String
+  metaLeadId    String // Meta leadgen_id
+  stage         ConversionStage
+  eventTime     DateTime
+  value         Int?
+  phoneHash     String?
+  status        ConversionStatus @default(PENDING)
+  attempts      Int              @default(0)
+  nextAttemptAt DateTime         @default(now())
+  lastError     String?
+  sentAt        DateTime?
+  createdAt     DateTime         @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, stage])
+  @@index([status, nextAttemptAt])
+  @@index([centerId, createdAt])
+}
+
+/// Markazning Meta (Facebook) kalitlari: o‘z ilovasi, webhook tokenlari, reklama hisobi.
+/// Bo‘sh maydonlar platforma (.env) sozlamasidan olinadi.
+model MetaSettings {
+  id            String    @id @default(cuid())
+  centerId      String?   @unique
+  appId         String?
+  appSecret     String? // shifrlangan
+  verifyToken   String
+  webhookToken  String    @unique // /api/v1/meta/webhook/<token>
+  graphVersion  String?
+  adAccountId   String? // act_123...
+  adsToken      String? // shifrlangan, ads_read
+  currencyRate  Int? // reklama hisobi valyutasining 1 birligi = N so‘m (USD hisob uchun)
+  spendSyncedAt DateTime?
+  spendError    String?
+  spendErrorAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Meta reklama xarajati: kun × kampaniya × platforma (Marketing API'dan avtomatik).
+model AdSpend {
+  id           String   @id @default(cuid())
+  centerId     String?
+  date         String // YYYY-MM-DD
+  campaignId   String
+  campaignName String
+  platform     String // instagram | facebook | other
+  spend        Int // so‘mda
+  spendRaw     Float // hisob valyutasida
+  currency     String
+  impressions  Int      @default(0)
+  clicks       Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([centerId, date, campaignId, platform])
+  @@index([centerId, date])
+}
+
+enum InstallmentPlanStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+/// Bo‘lib to‘lash rejasi: kurs puli bir necha qismga bo‘linadi, har qism to‘langanda abonement mutanosib uzayadi.
+model InstallmentPlan {
+  id          String                @id @default(cuid())
+  centerId    String?
+  studentId   String
+  courseId    String
+  groupId     String?
+  total       Int
+  months      Int
+  note        String?
+  status      InstallmentPlanStatus @default(ACTIVE)
+  createdById String
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course       Course        @relation(fields: [courseId], references: [id])
+  installments Installment[]
+
+  @@index([centerId, status])
+  @@index([studentId])
+}
+
+model Installment {
+  id         String    @id @default(cuid())
+  planId     String
+  seq        Int
+  dueDate    DateTime
+  amount     Int
+  paidAmount Int       @default(0)
+  paidAt     DateTime?
+
+  plan InstallmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, seq])
+  @@index([dueDate])
 }

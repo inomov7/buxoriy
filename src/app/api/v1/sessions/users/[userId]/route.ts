@@ -108,10 +108,6 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
   const own = target.id === session.userId;
   const closed = await revokeUserSessions(userId, own ? "self" : "admin", session.userId, own ? session.sid : undefined);
-  if (!own) {
-    // Mobil ilova push'lari ham to'xtasin — qayta kirganda yangidan ro'yxatdan o'tadi
-    await prisma.deviceToken.deleteMany({ where: { userId } });
-  }
   await audit(session.userId, "SESSION_REVOKE_ALL", "User", userId, { newValue: { closed } });
   return NextResponse.json({ success: true, closed });
 }

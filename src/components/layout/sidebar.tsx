@@ -6,8 +6,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
+import { APP_NOT_CONNECTED_TEXT, isAppOnlyPage } from "@/lib/app-status";
 import {
   LayoutDashboard,
+  Plug,
   Users,
   GraduationCap,
   BookOpen,
@@ -101,11 +103,14 @@ const ownerNavItems: NavItem[] = [
   { title: "Shaxsiy xabarlar", href: "/owner/messages", icon: <Mail className="w-5 h-5" /> },
   { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
   { title: "Marketing", href: "/owner/marketing", icon: <Megaphone className="w-5 h-5" /> },
+  { title: "Integratsiyalar", href: "/owner/integrations", icon: <Plug className="w-5 h-5" /> },
   { title: "Ketish xavfi", href: "/owner/churn", icon: <ShieldAlert className="w-5 h-5" /> },
   { title: "Qo‘ng‘iroqlar", href: "/owner/calls", icon: <PhoneCall className="w-5 h-5" /> },
+  { title: "Operatorlar KPI", href: "/owner/operators-kpi", icon: <Award className="w-5 h-5" /> },
   { title: "Takliflar va promo", href: "/owner/promo", icon: <Gift className="w-5 h-5" /> },
   { title: "To'lovlar", href: "/owner/payments", icon: <CreditCard className="w-5 h-5" /> },
   { title: "Qarzdorlar", href: "/owner/debtors", icon: <AlertTriangle className="w-5 h-5" /> },
+  { title: "Bo‘lib to‘lash", href: "/owner/installments", icon: <CalendarClock className="w-5 h-5" /> },
   { title: "Kassa", href: "/owner/cashbox", icon: <Wallet className="w-5 h-5" /> },
   { title: "Moliya", href: "/owner/finance", icon: <PiggyBank className="w-5 h-5" /> },
   { title: "Ustozlar oyligi", href: "/owner/salaries", icon: <HandCoins className="w-5 h-5" /> },
@@ -281,6 +286,14 @@ export function Sidebar({ role, userName, userRole, centerName, logoUrl, permiss
             {!isCollapsed && (
               <>
                 <span className="flex-1 truncate">{item.title}</span>
+                {isAppOnlyPage(item.href) && (
+                  <span
+                    title={APP_NOT_CONNECTED_TEXT}
+                    className="px-1.5 py-0.5 rounded-md bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))] text-[10px] font-semibold"
+                  >
+                    Ilova
+                  </span>
+                )}
                 {item.badge && item.badge > 0 && (
                   <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center">
                     {item.badge}
