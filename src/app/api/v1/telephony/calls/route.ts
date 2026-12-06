@@ -58,6 +58,9 @@ export async function GET(req: NextRequest) {
     ? await prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, user: { select: { firstName: true, lastName: true } } } })
     : [];
   const studentName = new Map(students.map((s) => [s.id, `${s.user.firstName} ${s.user.lastName}`.trim()]));
+  // Sifat bahosi (super admin baholagan qo‘ng‘iroqlar)
+  const reviews = rows.length ? await prisma.callReview.findMany({ where: { callId: { in: rows.map((r) => r.id) } }, select: { callId: true, score: true } }) : [];
+  const reviewScore = new Map(reviews.map((r) => [r.callId, r.score]));
 
   const inbound = all.filter((c) => c.direction === "INBOUND");
   const missed = inbound.filter((c) => c.status === "MISSED").length;
@@ -99,6 +102,7 @@ export async function GET(req: NextRequest) {
       duration: r.duration,
       talkTime: r.talkTime,
       hasRecording: r.status === "COMPLETED" && (r.talkTime ?? 0) > 0,
+      qaScore: reviewScore.get(r.id) ?? null,
     })),
   });
 }

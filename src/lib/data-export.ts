@@ -68,7 +68,33 @@ export async function centerWorkbook(centerId: string): Promise<Buffer> {
     systemPrisma.lead.findMany({
       where: { centerId },
       orderBy: { createdAt: "desc" },
-      select: { name: true, phone: true, source: true, status: true, createdAt: true, note: true },
+      select: {
+        name: true,
+        phone: true,
+        source: true,
+        status: true,
+        quality: true,
+        qualityReason: true,
+        createdAt: true,
+        note: true,
+        course: { select: { name: true } },
+        operator: { select: { user: { select: { firstName: true, lastName: true } } } },
+        adInfo: { select: { channel: true, platform: true, campaignName: true, adsetName: true, adName: true, formName: true } },
+      },
+    }),
+  ]);
+  // Qo‘shimcha varaqlar: xarajatlar, abonementlar, bo‘lib to‘lash
+  const [expenses, subscriptions, plans] = await Promise.all([
+    systemPrisma.expense.findMany({ where: { centerId }, orderBy: { date: "desc" }, select: { date: true, category: true, amount: true, note: true } }),
+    systemPrisma.subscription.findMany({
+      where: { student: { user: { centerId } } },
+      orderBy: { endDate: "desc" },
+      select: { startDate: true, endDate: true, status: true, course: { select: { name: true } }, student: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } } },
+    }),
+    systemPrisma.installmentPlan.findMany({
+      where: { centerId },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, total: true, status: true, course: { select: { name: true } }, student: { select: { user: { select: { firstName: true, lastName: true, phone: true } } } }, installments: { select: { amount: true, paidAmount: true } } },
     }),
   ]);
 
@@ -192,9 +218,73 @@ export async function centerWorkbook(centerId: string): Promise<Buffer> {
       { header: "Telefon", key: "phone", width: 16 },
       { header: "Manba", key: "source", width: 12 },
       { header: "Holat", key: "status", width: 16 },
+      { header: "Sifat", key: "quality", width: 12 },
+      { header: "Sifatsiz sababi", key: "reason", width: 22 },
+      { header: "Kurs", key: "course", width: 18 },
+      { header: "Operator", key: "operator", width: 20 },
+      { header: "Kanal", key: "channel", width: 12 },
+      { header: "Kampaniya", key: "campaign", width: 24 },
+      { header: "Auditoriya", key: "adset", width: 18 },
+      { header: "Reklama", key: "ad", width: 18 },
+      { header: "Forma", key: "form", width: 18 },
       { header: "Izoh", key: "note", width: 40 },
     ],
-    leads.map((l) => ({ date: l.createdAt, name: l.name, phone: l.phone, source: l.source, status: l.status, note: l.note ?? "" }))
+    leads.map((l) => ({
+      date: l.createdAt,
+      name: l.name,
+      phone: l.phone,
+      source: l.source,
+      status: l.status,
+      quality: l.quality === "QUALIFIED" ? "Sifatli" : l.quality === "UNQUALIFIED" ? "Sifatsiz" : "",
+      reason: l.qualityReason ?? "",
+      course: l.course?.name ?? "",
+      operator: l.operator ? name(l.operator.user) : "",
+      channel: l.adInfo ? [l.adInfo.channel, l.adInfo.platform].filter(Boolean).join(" / ") : "",
+      campaign: l.adInfo?.campaignName ?? "",
+      adset: l.adInfo?.adsetName ?? "",
+      ad: l.adInfo?.adName ?? "",
+      form: l.adInfo?.formName ?? "",
+      note: l.note ?? "",
+    }))
+  );
+  sheet(
+    "Xarajatlar",
+    [
+      { header: "Sana", key: "date", width: 14 },
+      { header: "Turi", key: "category", width: 16 },
+      { header: "Summa", key: "amount", width: 14 },
+      { header: "Izoh", key: "note", width: 40 },
+    ],
+    expenses.map((e) => ({ date: e.date, category: e.category, amount: e.amount, note: e.note ?? "" }))
+  );
+  sheet(
+    "Abonementlar",
+    [
+      { header: "O‘quvchi", key: "student", width: 26 },
+      { header: "Telefon", key: "phone", width: 16 },
+      { header: "Kurs", key: "course", width: 22 },
+      { header: "Boshlanish", key: "start", width: 14 },
+      { header: "Tugash", key: "end", width: 14 },
+      { header: "Holat", key: "status", width: 12 },
+    ],
+    subscriptions.map((x) => ({ student: name(x.student.user), phone: x.student.user.phone, course: x.course.name, start: x.startDate, end: x.endDate, status: x.status }))
+  );
+  sheet(
+    "Bo‘lib to‘lash",
+    [
+      { header: "Sana", key: "date", width: 14 },
+      { header: "O‘quvchi", key: "student", width: 26 },
+      { header: "Telefon", key: "phone", width: 16 },
+      { header: "Kurs", key: "course", width: 22 },
+      { header: "Umumiy", key: "total", width: 14 },
+      { header: "To‘langan", key: "paid", width: 14 },
+      { header: "Qoldiq", key: "left", width: 14 },
+      { header: "Holat", key: "status", width: 12 },
+    ],
+    plans.map((p) => {
+      const paid = p.installments.reduce((a, x) => a + x.paidAmount, 0);
+      return { date: p.createdAt, student: name(p.student.user), phone: p.student.user.phone, course: p.course.name, total: p.total, paid, left: p.total - paid, status: p.status };
+    })
   );
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

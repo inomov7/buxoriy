@@ -36,7 +36,7 @@ Ixtiyoriy: Eskiz SMS (`ESKIZ_*`), Telegram bot (`TELEGRAM_*`), LiveKit, Click/Pa
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec app npx prisma db push
+docker compose -f docker-compose.prod.yml exec app prisma db push
 # Faqat yangi bo‘sh bazada — platforma egasi va asosiy markaz (parol kamida 10 belgi):
 docker compose -f docker-compose.prod.yml exec -e SEED_PASSWORD='KuchliParol123!' app npm run db:seed
 ```
@@ -66,12 +66,27 @@ CRM → **Sozlamalar → API havolalari va kalitlar**: barcha havolalar (Meta we
 sifat API) shu yerda. Facebook ilovasi (App ID/Secret), verify token, Graph versiyasi, reklama hisobi va Conversions API —
 shu sahifada kiritiladi va tekshiriladi. Batafsil: **Integratsiyalar** sahifasi.
 
+- **Instagram Direct / Messenger** (CRM → *Direct xabarlar*): Integratsiyalar → sahifa → «Direct xabarlarini yoqish»
+  (yoki «Direct bilan ulash»). Facebook ilovasida `pages_messaging`, `instagram_basic`, `instagram_manage_messages`
+  ruxsatlari Meta tekshiruvidan (App Review) o‘tgan bo‘lishi va Webhooks → **Instagram** obyekti `messages` maydoniga
+  obuna qilingan bo‘lishi kerak (manzil — Meta webhook bilan bir xil). Javob — mijozning oxirgi xabaridan 24 soat ichida.
+- **Reklama auditoriyalari** (Integratsiyalar → Custom Audiences): reklama tokeni `ads_management` ruxsatiga ega bo‘lsin;
+  birinchi marta Custom Audiences shartlarini Business Manager’da qabul qiling.
+- **TikTok lid formalari**: Integratsiyalar → TikTok → webhook manzili → TikTok Ads Manager → Leads Center →
+  CRM integration (Custom API with Webhooks) yoki Zapier.
+
+## 6.1. Avtomatlashtirish
+
+CRM → **Avtomatlashtirish**: egasiga kunlik Telegram hisobot, lidlarga avtomatik qayta murojaat (SMS + operatorga vazifa),
+tug‘ilgan kun tabriklari (promo kod bilan), sotuv skripti va qo‘ng‘iroqni baholash mezonlari. Telegram uchun
+`TELEGRAM_BOT_TOKEN`, SMS uchun `ESKIZ_*` kerak.
+
 ## 7. Yangilash
 
 ```bash
 git pull
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec app npx prisma db push
+docker compose -f docker-compose.prod.yml exec app prisma db push
 ```
 
 `prisma db push` ma’lumot o‘chishi mumkin bo‘lgan o‘zgarishda to‘xtaydi — bunday holatda avval zaxira oling.

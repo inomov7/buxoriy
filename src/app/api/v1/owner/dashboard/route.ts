@@ -118,6 +118,8 @@ export async function GET() {
 
     const sourceLabels: Record<string, { label: string; color: string }> = {
       INSTAGRAM: { label: "Instagram", color: "#E1306C" },
+      FACEBOOK: { label: "Facebook", color: "#1877F2" },
+      TIKTOK: { label: "TikTok", color: "#111827" },
       TELEGRAM: { label: "Telegram", color: "#0088cc" },
       REFERRAL: { label: "Tavsiya", color: "#10b981" },
       WEBSITE: { label: "Sayt", color: "#6366f1" },

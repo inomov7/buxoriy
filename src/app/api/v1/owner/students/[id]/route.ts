@@ -63,6 +63,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     lastLoginAt: student.user.lastLoginAt?.toISOString() ?? null,
     createdAt: student.user.createdAt.toISOString(),
     notes: student.notes,
+    birthDate: student.birthDate ? student.birthDate.toISOString().slice(0, 10) : null,
     smsHistory: smsHistory.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })),
     events: accountEvents.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
   });
@@ -152,6 +153,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const lastName = typeof body.lastName === "string" ? body.lastName.trim().slice(0, 60) : user.lastName;
       const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 1000) : student.notes;
       if (!firstName) return NextResponse.json({ error: "Ism bo'sh bo'lmasligi kerak" }, { status: 400 });
+      // Tug‘ilgan sana (YYYY-MM-DD, bo‘sh — o‘chirish): tabrik uchun
+      let birthDate = student.birthDate;
+      if (body.birthDate === "" || body.birthDate === null) birthDate = null;
+      else if (typeof body.birthDate === "string") {
+        const m = body.birthDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const d = m ? new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`) : null;
+        if (!d || Number.isNaN(d.getTime()) || d.getUTCFullYear() < 1940 || d.getTime() > Date.now() || d.toISOString().slice(0, 10) !== body.birthDate) {
+          return NextResponse.json({ error: "Tug‘ilgan sana noto‘g‘ri" }, { status: 400 });
+        }
+        birthDate = d;
+      }
 
       let phone = user.phone;
       if (typeof body.phone === "string" && body.phone.trim()) {
@@ -171,7 +183,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           // Login o'zgarsa eski sessiyalar ham yopiladi
           data: { firstName, lastName, phone, ...(phoneChanged ? { sessionVersion: { increment: 1 } } : {}) },
         }),
-        prisma.student.update({ where: { id: student.id }, data: { notes } }),
+        prisma.student.update({ where: { id: student.id }, data: { notes, birthDate } }),
       ]);
       if (phoneChanged) await revokeUserSessions(user.id, "admin", session.userId);
       await audit(session.userId, "STUDENT_UPDATE", "Student", student.id, {

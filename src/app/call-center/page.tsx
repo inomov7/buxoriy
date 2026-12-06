@@ -55,14 +55,14 @@ export default function CallCenterDashboard() {
           Assalomu alaykum! 📞
         </h1>
         <p className="text-[hsl(var(--muted-foreground))] mt-1">
-          Bugungi ko&apos;rsatkichlaringiz (PostgreSQL)
+          Bugungi ko&apos;rsatkichlaringiz
         </p>
       </div>
 
       <MyKpiCard />
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 stagger-children">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4 stagger-children">
         <StatCard
           title="Yangi leadlar"
           value={newLeadsCount.toString()}

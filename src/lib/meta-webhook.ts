@@ -1,6 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { verifyWebhookSignature } from "@/lib/meta";
 import { processMetaEvent, recordMetaLeadEvent } from "@/lib/meta-leads";
+import { fillProfile, pageForEntry, recordMessagingEvent } from "@/lib/meta-inbox";
 
 /** Meta webhook tasdiqlashi: hub.mode=subscribe & hub.verify_token → hub.challenge. */
 export function verifyChallenge(req: NextRequest, expected: string | null | undefined) {
@@ -25,13 +26,36 @@ export async function handleMetaWebhook(req: NextRequest, appSecret: string) {
   if (!verifyWebhookSignature(raw, req.headers.get("x-hub-signature-256"), appSecret)) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
-  let body: { object?: string; entry?: { id?: string; changes?: LeadgenChange[] }[] };
+  let body: { object?: string; entry?: { id?: string; changes?: LeadgenChange[]; messaging?: Parameters<typeof recordMessagingEvent>[2][] }[] };
   try {
     body = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "bad json" }, { status: 400 });
   }
-  if (body.object !== "page") return NextResponse.json({ ok: true, skipped: body.object ?? null });
+  if (body.object !== "page" && body.object !== "instagram") return NextResponse.json({ ok: true, skipped: body.object ?? null });
+
+  // Direct / Messenger xabarlari: tez yoziladi (faqat baza), mijoz profili javobdan keyin olinadi
+  const newConversations: string[] = [];
+  let messages = 0;
+  for (const entry of body.entry ?? []) {
+    if (!entry.messaging?.length || !entry.id) continue;
+    const page = await pageForEntry(body.object, String(entry.id));
+    if (!page) continue;
+    for (const ev of entry.messaging.slice(0, 50)) {
+      const r = await recordMessagingEvent(page, body.object === "instagram" ? "instagram" : "messenger", ev).catch((e) => {
+        console.error("Direct xabar xatosi:", e);
+        return null;
+      });
+      if (r) messages++;
+      if (r?.isNew) newConversations.push(r.conversationId);
+    }
+  }
+  if (newConversations.length) {
+    after(async () => {
+      for (const id of newConversations) await fillProfile(id).catch(() => 0);
+    });
+  }
+  if (body.object === "instagram") return NextResponse.json({ ok: true, messages });
 
   const ids: string[] = [];
   for (const entry of body.entry ?? []) {
@@ -53,5 +77,5 @@ export async function handleMetaWebhook(req: NextRequest, appSecret: string) {
       for (const id of ids) await processMetaEvent(id).catch((e) => console.error("Meta lid xatosi:", e));
     });
   }
-  return NextResponse.json({ ok: true, received: ids.length });
+  return NextResponse.json({ ok: true, received: ids.length, messages });
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import Link from "next/link";
-import { PhoneIncoming, PhoneOutgoing, PhoneMissed, Phone, Play, Loader2, Search, Headphones, Settings, Clock } from "lucide-react";
+import { PhoneIncoming, PhoneOutgoing, PhoneMissed, Phone, Play, Loader2, Search, Headphones, Settings, Clock, ClipboardCheck } from "lucide-react";
+import { CallReviewPanel } from "@/components/telephony/call-review-panel";
 import { cn } from "@/lib/utils";
 import { api, errText, Panel, Pill, inputCls, useStableToast } from "@/components/growth/common";
 
@@ -19,6 +21,7 @@ interface CallRow {
   duration: number | null;
   talkTime: number | null;
   hasRecording: boolean;
+  qaScore: number | null;
 }
 
 interface Journal {
@@ -55,14 +58,15 @@ const time = (iso: string) =>
 /** Qo‘ng‘iroqlar jurnali: statistika, operatorlar, yozuvlarni tinglash va qayta qo‘ng‘iroq. */
 export function CallsJournal({ basePath, isOwner }: { basePath: "/owner" | "/call-center"; isOwner: boolean }) {
   const toast = useStableToast();
-  const [type, setType] = useState("all");
-  const [period, setPeriod] = useState("today");
-  const [mine, setMine] = useState(false);
-  const [q, setQ] = useState("");
+  const [type, setType] = usePersistentState("calls:type", "all");
+  const [period, setPeriod] = usePersistentState("calls:period", "today");
+  const [mine, setMine] = usePersistentState("calls:mine", false);
+  const [q, setQ] = usePersistentState("calls:q", "");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Journal | null>(null);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ type, period, page: String(page), ...(mine ? { mine: "1" } : {}), ...(q ? { q } : {}) });
@@ -168,12 +172,29 @@ export function CallsJournal({ basePath, isOwner }: { basePath: "/owner" | "/cal
                         {c.talkTime ? ` · suhbat ${mmss(c.talkTime)}` : ""}
                       </p>
                     </div>
+                    {c.qaScore !== null && (
+                      <span title="Qo‘ng‘iroq sifati bahosi">
+                        <Pill tone={c.qaScore >= 80 ? "green" : c.qaScore >= 50 ? "amber" : "red"}>{c.qaScore} ball</Pill>
+                      </span>
+                    )}
                     {c.hasRecording && (
                       <button
                         onClick={() => setPlaying(playing === c.id ? null : c.id)}
                         className="h-8 px-3 rounded-lg border border-[hsl(var(--border))] text-xs inline-flex items-center gap-1.5 hover:bg-[hsl(var(--muted))]"
                       >
                         <Play className="w-3.5 h-3.5" /> Yozuv
+                      </button>
+                    )}
+                    {isOwner && c.hasRecording && c.operator && (
+                      <button
+                        onClick={() => {
+                          setReviewing(reviewing === c.id ? null : c.id);
+                          if (playing !== c.id) setPlaying(c.id);
+                        }}
+                        className="h-8 px-3 rounded-lg border border-[hsl(var(--border))] text-xs inline-flex items-center gap-1.5 hover:bg-[hsl(var(--muted))]"
+                        title="Mezonlar bo‘yicha baholash (operator KPI’siga tushadi)"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" /> Baholash
                       </button>
                     )}
                   </div>
@@ -184,6 +205,15 @@ export function CallsJournal({ basePath, isOwner }: { basePath: "/owner" | "/cal
                       autoPlay
                       src={`/api/v1/telephony/calls/${c.id}/recording`}
                       onError={() => toast.error("Yozuvni yuklab bo‘lmadi (ATS'da hali tayyor bo‘lmasligi mumkin)")}
+                    />
+                  )}
+                  {reviewing === c.id && (
+                    <CallReviewPanel
+                      callId={c.id}
+                      onSaved={() => {
+                        setReviewing(null);
+                        void load();
+                      }}
                     />
                   )}
                 </div>

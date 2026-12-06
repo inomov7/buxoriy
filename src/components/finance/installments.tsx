@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { CalendarClock, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { api, btnGhost, btnPrimary, errText, fmtDate, inputCls, Panel, Pill, useStableToast } from "@/components/growth/common";
 import { PageHeader } from "@/components/shared/page-header";
@@ -48,7 +49,7 @@ const METHODS = [
 
 export function Installments() {
   const toast = useStableToast();
-  const [status, setStatus] = useState("ACTIVE");
+  const [status, setStatus] = usePersistentState("installments:status", "ACTIVE");
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState<Plan | null>(null);

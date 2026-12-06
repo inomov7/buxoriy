@@ -78,34 +78,41 @@ export async function payPlan(planId: string, amount: number, method: string) {
   const sum = Math.round(amount);
   if (!Number.isFinite(sum) || sum <= 0) throw new InstallmentError("Summa noto‘g‘ri");
   if (sum > remaining) throw new InstallmentError(`Qolgan qarz ${remaining.toLocaleString("ru-RU")} so‘m — undan ko‘p to‘lab bo‘lmaydi`);
-  // Parallel ikki to‘lov (ikki marta bosish) — bittasi o‘tadi
-  const claimed = await prisma.installmentPlan.updateMany({ where: { id: plan.id, updatedAt: plan.updatedAt, status: "ACTIVE" }, data: { updatedAt: new Date() } });
-  if (!claimed.count) throw new InstallmentError("Reja hozirgina o‘zgardi — sahifani yangilab qayta urining");
-
   const first = plan.installments.find((x) => x.paidAmount < x.amount);
   const days = Math.round((plan.months * (plan.course.subscriptionDays || 30) * sum) / plan.total);
-  const result = await recordPayment({
-    studentId: plan.studentId,
-    courseId: plan.courseId,
-    amount: sum,
-    method,
-    months: 1,
-    days,
-    groupId: plan.groupId,
-    note: `Bo‘lib to‘lash: ${first?.seq ?? "?"}/${plan.installments.length}-qism`,
-  });
-
-  let left = sum;
   const now = new Date();
-  for (const x of plan.installments) {
-    if (left <= 0) break;
-    const need = x.amount - x.paidAmount;
-    if (need <= 0) continue;
-    const put = Math.min(need, left);
-    left -= put;
-    await prisma.installment.update({ where: { id: x.id }, data: { paidAmount: x.paidAmount + put, ...(put === need ? { paidAt: now } : {}) } });
-  }
-  if (sum === remaining) await prisma.installmentPlan.update({ where: { id: plan.id }, data: { status: "COMPLETED" } });
+  // To‘lov, qismlarga taqsimlash va reja holati — bitta tranzaksiyada: biror qadam xato bersa hammasi bekor.
+  // Parallel ikkinchi to‘lov (ikki marta bosish) shu yerda rad etiladi va uning to‘lovi ham yozilmaydi.
+  const result = await recordPayment(
+    {
+      studentId: plan.studentId,
+      courseId: plan.courseId,
+      amount: sum,
+      method,
+      months: 1,
+      days,
+      groupId: plan.groupId,
+      note: `Bo‘lib to‘lash: ${first?.seq ?? "?"}/${plan.installments.length}-qism`,
+    },
+    {
+      inTx: async (tx) => {
+        const claimed = await tx.installmentPlan.updateMany({
+          where: { id: plan.id, updatedAt: plan.updatedAt, status: "ACTIVE" },
+          data: { updatedAt: now, ...(sum === remaining ? { status: "COMPLETED" as const } : {}) },
+        });
+        if (!claimed.count) throw new InstallmentError("Reja hozirgina o‘zgardi — sahifani yangilab qayta urining");
+        let left = sum;
+        for (const x of plan.installments) {
+          if (left <= 0) break;
+          const need = x.amount - x.paidAmount;
+          if (need <= 0) continue;
+          const put = Math.min(need, left);
+          left -= put;
+          await tx.installment.update({ where: { id: x.id }, data: { paidAmount: x.paidAmount + put, ...(put === need ? { paidAt: now } : {}) } });
+        }
+      },
+    }
+  );
   return { ...result, days, completed: sum === remaining };
 }
 

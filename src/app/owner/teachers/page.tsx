@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   GraduationCap, 
   Search, 
@@ -50,7 +51,7 @@ interface TeacherData {
 export default function TeachersPage() {
   const [teachers, setTeachers] = useState<TeacherData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-teachers:searchQuery", "");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Modal form

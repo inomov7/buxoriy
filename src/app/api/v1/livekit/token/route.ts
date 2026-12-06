@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma, systemPrisma } from "@/lib/db";
-import { liveGuestKeyValid } from "@/lib/live-guest";
+import { prisma } from "@/lib/db";
 import { canAccessGroup } from "@/lib/api-auth";
+import { currentCenterId } from "@/lib/tenant";
 import {
   createLivekitToken,
   findActiveVideoRoom,
+  findGuestVideoRoom,
   getLivekitConfig,
   sanitizeDisplayName,
 } from "@/lib/livekit";
@@ -30,14 +31,10 @@ async function handle(room: string | null, username: string | null, key: string 
     let identity: string;
     let name: string;
     let isStaff = false;
+    // LiveKit xona nomlari umumiy — token har doim xona egasi markazning xonasiga beriladi
+    let centerId: string | null;
 
     if (session && (session.role === "OWNER" || session.role === "TEACHER")) {
-      // LiveKit xona nomlari umumiy — boshqa markazning efirdagi xonasiga token berilmaydi
-      const foreign = await systemPrisma.videoRoom.findFirst({
-        where: { livekitRoom: room, endedAt: null, NOT: { centerId: session.centerId ?? undefined } },
-        select: { id: true },
-      });
-      if (foreign) return NextResponse.json({ error: "Bu xonaga kirish huquqingiz yo'q" }, { status: 403 });
       if (session.role === "TEACHER") {
         const group = await prisma.group.findFirst({
           where: { OR: [{ name: room }, { id: room }] },
@@ -50,22 +47,24 @@ async function handle(room: string | null, username: string | null, key: string 
           return NextResponse.json({ error: "Bu xonaga kirish huquqingiz yo'q" }, { status: 403 });
         }
       }
+      centerId = await currentCenterId();
       identity = `staff-${session.userId}`;
       isStaff = true;
       name = `${session.firstName} ${session.lastName}`;
     } else {
-      const activeRoom = await findActiveVideoRoom(room);
+      const activeRoom = await findGuestVideoRoom(room, key);
       if (!activeRoom) {
-        return NextResponse.json({ error: "Ustoz hali efirni boshlamadi" }, { status: 403 });
-      }
-      if (!liveGuestKeyValid(activeRoom.id, key)) {
+        if (!(await findActiveVideoRoom(room))) {
+          return NextResponse.json({ error: "Ustoz hali efirni boshlamadi" }, { status: 403 });
+        }
         return NextResponse.json({ error: "Havola noto‘g‘ri yoki eskirgan — ustozdan yangi havola so‘rang" }, { status: 403 });
       }
+      centerId = activeRoom.centerId;
       identity = `guest-${crypto.randomUUID()}`;
       name = sanitizeDisplayName(username, `Mehmon-${Math.floor(100 + Math.random() * 900)}`);
     }
 
-    const token = await createLivekitToken({ identity, name, room, isStaff });
+    const token = await createLivekitToken({ identity, name, room, centerId, isStaff });
     return NextResponse.json({ token, wsUrl: config.wsUrl, identity, room });
   } catch (error) {
     console.error("LiveKit token xatosi:", error);

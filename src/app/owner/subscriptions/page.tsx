@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   CalendarClock, 
   Search, 
@@ -32,8 +33,8 @@ export default function SubscriptionsPage() {
   const toast = useToast();
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-subs:searchQuery", "");
+  const [statusFilter, setStatusFilter] = usePersistentState("owner-subs:statusFilter", "ALL");
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);

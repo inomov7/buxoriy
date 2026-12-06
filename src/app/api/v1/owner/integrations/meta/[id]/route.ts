@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, systemPrisma } from "@/lib/db";
 import { authorize } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
-import { metaErrorText, subscribePageToLeads, unsubscribePage } from "@/lib/meta";
+import { metaErrorText, pageInstagramAccount, subscribePageToLeads, unsubscribePage } from "@/lib/meta";
 import { syncMetaPage } from "@/lib/meta-leads";
 import { openSecret } from "@/lib/secret-box";
 import { ctxForPage } from "@/lib/meta-settings";
@@ -33,9 +33,23 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return NextResponse.json({ ok: true, ...r });
     }
     if (action === "resubscribe") {
-      await subscribePageToLeads(page.pageId, openSecret(page.accessToken), await ctxForPage(page));
+      await subscribePageToLeads(page.pageId, openSecret(page.accessToken), await ctxForPage(page), page.messaging);
       await systemPrisma.metaPage.update({ where: { id }, data: { subscribed: true, lastError: null, status: "ACTIVE" } });
       return NextResponse.json({ ok: true, subscribed: true });
+    }
+    // Direct xabarlarini yoqish/o‘chirish (sahifa tokenida pages_messaging / instagram_manage_messages bo‘lishi kerak)
+    if (action === "messaging") {
+      const enable = body?.enable !== false;
+      const token = openSecret(page.accessToken);
+      const ctx = await ctxForPage(page);
+      await subscribePageToLeads(page.pageId, token, ctx, enable);
+      const ig = enable ? await pageInstagramAccount(page.pageId, token, ctx).catch(() => null) : null;
+      await systemPrisma.metaPage.update({
+        where: { id },
+        data: { subscribed: true, messaging: enable, igAccountId: enable ? (ig?.id ?? null) : null, igUsername: enable ? (ig?.username ?? null) : null, lastError: null, status: "ACTIVE" },
+      });
+      await audit(session.userId, enable ? "META_MESSAGING_ON" : "META_MESSAGING_OFF", "MetaPage", id, { newValue: { instagram: ig?.username ?? null } });
+      return NextResponse.json({ ok: true, messaging: enable, instagram: ig?.username ?? null });
     }
   } catch (e) {
     return NextResponse.json({ error: metaErrorText(e) }, { status: 502 });

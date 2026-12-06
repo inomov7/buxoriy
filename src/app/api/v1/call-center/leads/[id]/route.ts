@@ -126,8 +126,19 @@ export async function PATCH(
     }
     const { status, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId, quality, qualityReason } = body;
 
-    const current = await prisma.lead.findUnique({ where: { id }, select: { id: true } });
+    const current = await prisma.lead.findUnique({ where: { id }, select: { id: true, status: true, operatorId: true } });
     if (!current) return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
+    // Operator lidni boshqa operatorga to‘g‘ridan-to‘g‘ri biriktira olmaydi va boshqasining lidini navbatga qaytara olmaydi
+    // (to‘lovdagi "lidni olib kelgan operator" — KPI va bonus shu biriktiruvdan olinadi). Bu — super admin ishi.
+    if (session.role === "CALL_CENTER" && (operatorId !== undefined || (unclaim && current.operatorId))) {
+      if (operatorId !== undefined) {
+        return NextResponse.json({ error: "Lidni boshqa operatorga faqat super admin biriktiradi" }, { status: 403 });
+      }
+      const me = await prisma.callCenterOperator.findUnique({ where: { userId: session.userId }, select: { id: true } });
+      if (!me || current.operatorId !== me.id) {
+        return NextResponse.json({ error: "Bu lid boshqa operatorga biriktirilgan — uni faqat o‘zi yoki super admin navbatga qaytaradi" }, { status: 403 });
+      }
+    }
     if (status !== undefined && status !== null && !(Object.values(LeadStatus) as string[]).includes(status)) {
       return NextResponse.json({ error: "Noto‘g‘ri holat" }, { status: 400 });
     }
@@ -144,6 +155,8 @@ export async function PATCH(
 
     const updateData: any = {};
     if (status) updateData.status = status;
+    // Holat o‘zgargan vaqt — avtomatik qayta murojaat qoidalari shundan hisoblaydi
+    if (status && status !== current.status) updateData.statusChangedAt = new Date();
     if (quality !== undefined) {
       updateData.quality = quality;
       updateData.qualityReason = quality === "UNRATED" ? null : typeof qualityReason === "string" ? qualityReason.trim().slice(0, 200) || null : null;
@@ -191,11 +204,18 @@ export async function PATCH(
       // If status is NEW or UNREVIEWED, automatically move it to FIRST_CALL
       if (!status && (existingLead?.status === "NEW" || existingLead?.status === "UNREVIEWED")) {
         updateData.status = "FIRST_CALL";
+        updateData.statusChangedAt = new Date();
       }
     } else if (unclaim) {
       updateData.operatorId = null;
     } else if (operatorId !== undefined) {
       updateData.operatorId = operatorId || null;
+    }
+
+    // Yangi operatorga biriktirildi — javob vaqti va SLA shu paytdan hisoblanadi
+    if (updateData.operatorId && updateData.operatorId !== current.operatorId) {
+      updateData.assignedAt = new Date();
+      updateData.slaWarnedAt = null;
     }
 
     const lead = await prisma.lead.update({
@@ -413,7 +433,7 @@ export async function POST(
 
       await tx.lead.update({
         where: { id: lead.id },
-        data: { status: "REGISTERED" },
+        data: { status: "REGISTERED", statusChangedAt: new Date() },
       });
       // O‘quvchiga aylangan lid — sifatli (agar operator boshqacha baholamagan bo‘lsa)
       await tx.lead.updateMany({

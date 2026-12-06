@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { systemPrisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { exchangeOAuthCode, listUserPages, metaErrorText, publicBaseUrl, subscribePageToLeads, verifyOAuthState } from "@/lib/meta";
+import { exchangeOAuthCode, listUserPages, metaErrorText, pageInstagramAccount, publicBaseUrl, subscribePageToLeads, verifyOAuthState } from "@/lib/meta";
 import { syncMetaPage } from "@/lib/meta-leads";
 import { ctxForCenter, resolveMetaApp } from "@/lib/meta-settings";
 import { sealSecret } from "@/lib/secret-box";
@@ -41,18 +41,33 @@ export async function GET(req: NextRequest) {
   const toSync: string[] = [];
   for (const p of pages) {
     if (!p.access_token) continue;
-    const existing = await systemPrisma.metaPage.findUnique({ where: { pageId: p.id }, select: { id: true, centerId: true, status: true } });
+    const existing = await systemPrisma.metaPage.findUnique({ where: { pageId: p.id }, select: { id: true, centerId: true, status: true, messaging: true } });
     if (existing && existing.centerId !== state.centerId && existing.status !== "DISCONNECTED") {
       conflicts++;
       continue;
     }
     let subscribed = false;
+    let messaging = false;
     let lastError: string | null = null;
-    try {
-      await subscribePageToLeads(p.id, p.access_token, ctx);
-      subscribed = true;
-    } catch (e) {
-      lastError = `Webhook obunasi: ${metaErrorText(e)}`.slice(0, 500);
+    let ig: { id: string; username?: string } | null = null;
+    // Direct so‘ralgan (yoki avval yoqilgan) bo‘lsa — avval xabarlar bilan obuna; ruxsat bo‘lmasa faqat lidlar (ulanish buzilmaydi)
+    const wantMessaging = state.messaging || Boolean(existing?.messaging && existing.centerId === state.centerId);
+    if (wantMessaging) {
+      try {
+        await subscribePageToLeads(p.id, p.access_token, ctx, true);
+        subscribed = messaging = true;
+        ig = await pageInstagramAccount(p.id, p.access_token, ctx).catch(() => null);
+      } catch (e) {
+        lastError = `Direct xabarlari: ${metaErrorText(e)}`.slice(0, 500);
+      }
+    }
+    if (!subscribed) {
+      try {
+        await subscribePageToLeads(p.id, p.access_token, ctx);
+        subscribed = true;
+      } catch (e) {
+        lastError = `Webhook obunasi: ${metaErrorText(e)}`.slice(0, 500);
+      }
     }
     const data = {
       centerId: state.centerId,
@@ -63,6 +78,8 @@ export async function GET(req: NextRequest) {
       connectedById: session.userId,
       status: "ACTIVE" as const,
       subscribed,
+      // Lidlar bilan qayta ulanganda Direct o‘chib qolmasin: faqat Direct so‘ralganda o‘zgaradi
+      ...(wantMessaging ? { messaging, igAccountId: ig?.id ?? null, igUsername: ig?.username ?? null } : {}),
       lastError,
       lastErrorAt: lastError ? new Date() : null,
     };

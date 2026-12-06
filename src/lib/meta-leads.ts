@@ -32,7 +32,7 @@ function backoff(attempts: number) {
 /** Hodisani kirish qutisiga yozish (bir xil leadgen_id ikkinchi marta yozilmaydi). Yangi bo‘lsa — id qaytaradi. */
 export async function recordMetaLeadEvent(e: { leadgenId: string; pageId: string; formId?: string | null; adId?: string | null; via: "webhook" | "sync" }) {
   if (!/^\d{5,25}$/.test(e.leadgenId) || !/^\d{5,25}$/.test(e.pageId)) return null;
-  const page = await systemPrisma.metaPage.findUnique({ where: { pageId: e.pageId }, select: { centerId: true } });
+  const page = await systemPrisma.metaPage.findUnique({ where: { pageId: e.pageId }, select: { centerId: true, status: true, accessToken: true } });
   try {
     const ev = await systemPrisma.metaLeadEvent.create({
       data: {
@@ -47,8 +47,22 @@ export async function recordMetaLeadEvent(e: { leadgenId: string; pageId: string
     });
     return ev.id;
   } catch (err) {
-    if ((err as { code?: string }).code === "P2002") return null; // allaqachon bor
-    throw err;
+    if ((err as { code?: string }).code !== "P2002") throw err;
+    // Allaqachon bor. Sahifa ulanmagan/uzilgan payt kelib o‘tkazib yuborilgan (yoki urinishlari tugagan) hodisa —
+    // sahifa endi ulangan bo‘lsa qayta ochiladi, aks holda bu lid hech qachon CRM'ga tushmay qolardi.
+    if (!page?.centerId || page.status === "DISCONNECTED" || !page.accessToken) return null;
+    const reopened = await systemPrisma.metaLeadEvent.updateMany({
+      where: {
+        leadgenId: e.leadgenId,
+        OR: [
+          { status: "IGNORED", NOT: { lastError: { startsWith: "Meta lidni bermadi" } } },
+          { status: "FAILED", attempts: { gte: MAX_ATTEMPTS } },
+        ],
+      },
+      data: { status: "PENDING", attempts: 0, nextAttemptAt: new Date(), lastError: null, centerId: page.centerId },
+    });
+    if (!reopened.count) return null;
+    return (await systemPrisma.metaLeadEvent.findUnique({ where: { leadgenId: e.leadgenId }, select: { id: true } }))?.id ?? null;
   }
 }
 

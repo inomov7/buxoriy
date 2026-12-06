@@ -1,11 +1,14 @@
 "use client";
 
+import { BackupCard } from "@/components/settings/backup-card";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Palette, Upload, Trash2, Loader2, Receipt, Download, ShieldCheck, Send, BellRing, FileSpreadsheet, PhoneCall, Copy, Unplug, Percent } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStableToast, api, errText, fmtDate, Panel, Pill, Progress, btnPrimary, btnGhost, inputCls } from "@/components/growth/common";
 import { ApiKeysCard } from "@/components/integrations/api-keys-card";
 import { LeadRulesCard } from "@/components/integrations/lead-rules-card";
+import { LeadApisCard } from "@/components/integrations/lead-apis-card";
 
 const PRESETS = ["#5B3BDB", "#2563EB", "#0E9F6E", "#E11D48", "#EA580C", "#0F766E", "#7C3AED", "#111827"];
 const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
@@ -17,6 +20,10 @@ export function OwnerExtraSettings() {
       {/* Instagram/Facebook lidlari: havolalar, Meta ID/kalitlar, lidlarni qabul qilish qoidalari */}
       <div className="xl:col-span-2">
         <ApiKeysCard />
+      </div>
+      {/* Admin xohlagancha lid API manzili yaratadi (target, sayt, Zapier…) */}
+      <div className="xl:col-span-2">
+        <LeadApisCard />
       </div>
       <div className="xl:col-span-2">
         <LeadRulesCard />
@@ -358,18 +365,7 @@ function RemindersCard() {
 }
 
 function ExportCard() {
-  return (
-    <Panel title="Ma’lumotlarni yuklab olish" icon={<FileSpreadsheet className="w-4 h-4 text-emerald-500" />}>
-      <p className="text-sm text-[hsl(var(--muted-foreground))] mb-4">
-        O‘quvchilar, xodimlar, guruhlar, to‘lovlar, davomat, baholar va leadlar — bitta Excel faylda. Platforma har kuni
-        bazaning avtomatik zaxira nusxasini ham oladi.
-      </p>
-      <a href="/api/v1/owner/export" className={btnPrimary}>
-        <Download className="w-4 h-4" />
-        Excel’ga eksport
-      </a>
-    </Panel>
-  );
+  return <BackupCard />;
 }
 
 interface TelephonyState {

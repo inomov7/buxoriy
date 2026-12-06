@@ -61,7 +61,7 @@ export default function SchedulePage() {
             Dars Jadvali
           </h1>
           <p className="text-sm text-[hsl(var(--muted-foreground))]">
-            Haftalik darslar jadvali, xonalar va Live video darslarni boshlash (PostgreSQL)
+            Haftalik darslar jadvali, xonalar va Live video darslarni boshlash
           </p>
         </div>
 

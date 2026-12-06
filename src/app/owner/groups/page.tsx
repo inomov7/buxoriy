@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { GroupFormModal, type GroupForEdit } from "@/components/groups/group-form-modal";
 import Link from "next/link";
 import { 
@@ -58,8 +59,8 @@ interface GroupData {
 export default function GroupsPage() {
   const [groups, setGroups] = useState<GroupData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-groups:searchQuery", "");
+  const [statusFilter, setStatusFilter] = usePersistentState<string>("owner-groups:statusFilter", "ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editGroup, setEditGroup] = useState<GroupForEdit | null>(null);
 

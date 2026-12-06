@@ -10,7 +10,7 @@ import { parentUsersOf } from "@/lib/parents";
 import { monthKey, monthlyReport, reportSummaryText } from "@/lib/growth";
 import { monthlyReportPdf } from "@/lib/pdf";
 import { syncAllTelephony } from "@/lib/telephony";
-import { autoUnfreeze } from "@/lib/subscriptions";
+import { autoUnfreeze, expireSubscriptions } from "@/lib/subscriptions";
 import { applyOverrides, loadOverrides } from "@/lib/overrides";
 import { processTrials } from "@/lib/trials";
 import { syncAllMeta } from "@/lib/meta-leads";
@@ -18,6 +18,12 @@ import { processDueConversions } from "@/lib/meta-conversions";
 import { syncAllAdSpend } from "@/lib/meta-spend";
 import { checkLeadSla } from "@/lib/lead-routing";
 import { installmentReminders } from "@/lib/installments";
+import { dailyReports } from "@/lib/daily-report";
+import { processFollowUps } from "@/lib/lead-followup";
+import { syncAllAudiences } from "@/lib/meta-audiences";
+import { birthdayGreetings } from "@/lib/birthdays";
+import { autoBackupToTelegram } from "@/lib/center-backup";
+import { CRON_TICK_KEY } from "@/lib/cron-state";
 
 /**
  * Avtomatik eslatmalar (har daqiqada ishga tushadi, har biri faqat bir marta yuboriladi).
@@ -187,6 +193,8 @@ export async function runReminders() {
   const now = new Date();
   // Monitoring uchun: rejalashtiruvchi oxirgi marta qachon ishladi (/api/v1/health)
   (globalThis as unknown as { __cronTick?: number }).__cronTick = now.getTime();
+  // Serverless (Vercel) da har chaqiruv alohida jarayon — oxirgi ishga tushish bazada ham saqlanadi
+  await prisma.reminderLog.upsert({ where: { key: CRON_TICK_KEY }, create: { key: CRON_TICK_KEY, createdAt: now }, update: { createdAt: now } }).catch(() => null);
   const [lessons, subs, reports] = await Promise.all([lessonReminders(now), subscriptionReminders(now), parentMonthlyReports(now)]);
   // Har kuni tunda — bazaning zaxira nusxasi; oy boshida — markazlarga ijara fakturalari
   await dailyBackup(now);
@@ -195,6 +203,8 @@ export async function runReminders() {
   await processTrials(now);
   // Muzlatish muddati tugagan abonementlar avtomatik ochiladi
   await autoUnfreeze(now);
+  // Tugagan abonementlar holati (ro‘yxatlarda "Faol" bo‘lib qolmasin)
+  await expireSubscriptions(now).catch((e) => console.error("Abonement holati xatosi:", e));
   // IP-telefoniya: ATS tarixidan qo‘ng‘iroqlarni sinxronlash (10 daqiqada bir)
   await syncAllTelephony(now);
   // Instagram/Facebook lidlari: navbatdagi hodisalar har daqiqada, sahifalar sinxroni har 5 daqiqada
@@ -207,6 +217,16 @@ export async function runReminders() {
   await checkLeadSla(now).catch((e) => console.error("Lid SLA xatosi:", e));
   // Meta reklama xarajati (har 3 soatda)
   await syncAllAdSpend(now).catch((e) => console.error("Meta xarajat xatosi:", e));
+  // Lidlarga avtomatik qayta murojaat (har 5 daqiqada)
+  await processFollowUps(now, once).catch((e) => console.error("Qayta murojaat xatosi:", e));
+  // Egasiga kunlik hisobot (sozlangan vaqtda, kuniga bir marta)
+  await dailyReports(now, once).catch((e) => console.error("Kunlik hisobot xatosi:", e));
+  // Tug‘ilgan kun tabriklari (09:00 dan keyin)
+  await birthdayGreetings(now, once).catch((e) => console.error("Tug‘ilgan kun xatosi:", e));
+  // Markaz ma'lumotlari zaxirasi super admin Telegram'iga (yoqilgan bo‘lsa, kuniga bir marta)
+  await autoBackupToTelegram(now, once).catch((e) => console.error("Markaz zaxirasi xatosi:", e));
+  // Meta reklama auditoriyalari (kuniga bir marta yangilanadi)
+  await syncAllAudiences(now).catch((e) => console.error("Meta auditoriya xatosi:", e));
   // Eski yozuvlarni tozalash (30 kundan eski)
   await prisma.reminderLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
   // Qayta ishlangan Meta hodisalari 90 kundan keyin o‘chiriladi (lidlarning o‘zi qoladi)

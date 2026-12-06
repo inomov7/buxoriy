@@ -27,12 +27,12 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "p-5 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] card-hover",
+        "p-3 sm:p-5 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] card-hover min-w-0",
         className
       )}
     >
-      <div className="flex items-start justify-between mb-3">
-        <div className={cn("w-11 h-11 rounded-xl flex items-center justify-center", iconBg)}>
+      <div className="flex items-start justify-between mb-2 sm:mb-3">
+        <div className={cn("w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center", iconBg)}>
           <Icon className={cn("w-5 h-5", iconColor)} />
         </div>
         {change !== undefined && (
@@ -49,8 +49,8 @@ export function StatCard({
           </span>
         )}
       </div>
-      <p className="text-2xl font-bold text-[hsl(var(--foreground))] mb-1">{value}</p>
-      <p className="text-sm text-[hsl(var(--muted-foreground))]">
+      <p className="text-xl sm:text-2xl font-bold text-[hsl(var(--foreground))] mb-0.5 sm:mb-1 truncate">{value}</p>
+      <p className="text-xs sm:text-sm text-[hsl(var(--muted-foreground))]">
         {title}
         {changeLabel && (
           <span className="text-xs ml-1">({changeLabel})</span>

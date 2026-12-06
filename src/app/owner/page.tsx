@@ -93,7 +93,7 @@ export default function OwnerDashboard() {
             Assalomu alaykum! 👋
           </h1>
           <p className="text-[hsl(var(--muted-foreground))] mt-1">
-            Bugungi umumiy ko&apos;rsatkichlar (PostgreSQL)
+            Bugungi umumiy ko&apos;rsatkichlar
           </p>
         </div>
 
@@ -150,7 +150,7 @@ export default function OwnerDashboard() {
       )}
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 stagger-children">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 stagger-children">
         <StatCard
           title="Jami o'quvchilar"
           value={totalStudents.toString()}
@@ -189,7 +189,7 @@ export default function OwnerDashboard() {
       </div>
 
       {/* Financial Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger-children">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger-children">
         <StatCard
           title="Bugungi darslar"
           value={activeGroups.toString()}

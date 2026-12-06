@@ -13,7 +13,11 @@ import { afterNewLead } from "@/lib/lead-routing";
  */
 export interface IncomingLead {
   centerId: string;
-  channel: "meta" | "webhook" | "website";
+  channel: "meta" | "webhook" | "website" | "direct" | "tiktok" | "api";
+  /** Admin yaratgan lid API manzili (LeadApiKey) — hisobot va statistika uchun */
+  apiKeyId?: string | null;
+  /** Kurs aniq berilgan (API sozlamasidan) — javoblardan taxmin qilinmaydi */
+  courseId?: string | null;
   platform?: string | null;
   externalId?: string | null;
   name?: string | null;
@@ -88,6 +92,7 @@ const SOURCE_BY_PLATFORM: Record<string, LeadSource> = {
   facebook: "FACEBOOK",
   messenger: "FACEBOOK",
   telegram: "TELEGRAM",
+  tiktok: "TIKTOK",
   website: "WEBSITE",
   sayt: "WEBSITE",
 };
@@ -97,6 +102,7 @@ export function sourceFor(platform: string | null | undefined, channel: Incoming
   for (const [k, v] of Object.entries(SOURCE_BY_PLATFORM)) if (p.includes(k)) return v;
   if (p.includes("ig")) return "INSTAGRAM";
   if (p.includes("fb")) return "FACEBOOK";
+  if (channel === "tiktok") return "TIKTOK";
   return channel === "meta" ? "ADVERTISEMENT" : "WEBSITE";
 }
 
@@ -138,9 +144,10 @@ async function matchCourse(centerId: string, texts: string[]): Promise<string | 
 
 function platformLabel(platform: string | null | undefined, channel: IncomingLead["channel"]) {
   const p = (platform ?? "").toLowerCase();
-  if (p.includes("instagram") || p === "ig") return "Instagram";
-  if (p.includes("facebook") || p === "fb" || p.includes("messenger")) return "Facebook";
-  return channel === "meta" ? "Meta reklama" : channel === "website" ? "Sayt" : "Webhook";
+  if (p.includes("instagram") || p === "ig") return channel === "direct" ? "Instagram Direct" : "Instagram";
+  if (p.includes("facebook") || p === "fb" || p.includes("messenger")) return channel === "direct" ? "Messenger" : "Facebook";
+  if (p.includes("tiktok") || channel === "tiktok") return "TikTok";
+  return channel === "meta" ? "Meta reklama" : channel === "website" ? "Sayt" : channel === "api" ? "API" : "Webhook";
 }
 
 export async function ingestLead(input: IncomingLead): Promise<IntakeResult> {
@@ -186,7 +193,9 @@ export async function ingestLead(input: IncomingLead): Promise<IntakeResult> {
     }
   }
 
-  const courseId = await matchCourse(centerId, [input.courseHint ?? "", ...answers.map((a) => a.value)].filter(Boolean));
+  // API sozlamasida kurs berilgan bo‘lsa — o‘sha (shu markazniki ekanini tekshirib), aks holda javoblardan topiladi
+  const fixedCourse = input.courseId ? await systemPrisma.course.findFirst({ where: { id: input.courseId, centerId }, select: { id: true } }) : null;
+  const courseId = fixedCourse?.id ?? (await matchCourse(centerId, [input.courseHint ?? "", ...answers.map((a) => a.value)].filter(Boolean)));
   const noteLines = [
     `${label} orqali ariza${where ? ` — ${where}` : ""}`,
     ...answers
@@ -228,6 +237,7 @@ export async function ingestLead(input: IncomingLead): Promise<IntakeResult> {
           utmCampaign: clip(utm?.campaign, 200),
           utmContent: clip(utm?.content, 200),
           utmTerm: clip(utm?.term, 200),
+          apiKeyId: input.apiKeyId ?? null,
         },
       });
       return lead.id;

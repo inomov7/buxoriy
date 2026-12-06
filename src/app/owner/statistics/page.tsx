@@ -91,7 +91,7 @@ export default function StatisticsPage() {
           Tizim Statistikasi & Tahlillar
         </h1>
         <p className="text-sm text-[hsl(var(--muted-foreground))]">
-          Markaz o&apos;sish sur&apos;atlari, moliyaviy tushumlar va akademik samaradorlik (PostgreSQL)
+          Markaz o&apos;sish sur&apos;atlari, moliyaviy tushumlar va akademik samaradorlik
         </p>
       </div>
 

@@ -5,6 +5,7 @@ import path from "path";
 import { systemPrisma } from "@/lib/db";
 import { notifyUsers } from "@/lib/notify";
 import { isTelegramConfigured, sendTelegram, sendTelegramDocument } from "@/lib/telegram";
+import { isServerless } from "@/lib/runtime";
 
 /**
  * Har kuni avtomatik zaxira nusxa (pg_dump, custom format).
@@ -39,7 +40,7 @@ const stamp = (d: Date) => {
 export async function runBackup(): Promise<{ file: string; size: number }> {
   await fs.mkdir(BACKUP_DIR, { recursive: true });
   const file = `edu_crm_${stamp(new Date())}.dump`;
-  const target = path.join(BACKUP_DIR, file);
+  const target = path.join(/*turbopackIgnore: true*/ BACKUP_DIR, file);
   const { user, password, host, port, db } = dbParts();
   const container = process.env.BACKUP_DOCKER_CONTAINER;
   const [cmd, args] = container
@@ -78,20 +79,20 @@ export async function runBackup(): Promise<{ file: string; size: number }> {
   const { size } = await fs.stat(target);
   // Eski nusxalarni tozalash
   const cutoff = Date.now() - KEEP_DAYS * 86_400_000;
-  for (const f of await fs.readdir(BACKUP_DIR)) {
+  for (const f of await fs.readdir(/*turbopackIgnore: true*/ BACKUP_DIR)) {
     if (!BACKUP_FILE_RE.test(f)) continue;
-    const st = await fs.stat(path.join(BACKUP_DIR, f));
-    if (st.mtimeMs < cutoff) await fs.rm(path.join(BACKUP_DIR, f), { force: true });
+    const st = await fs.stat(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ BACKUP_DIR, f));
+    if (st.mtimeMs < cutoff) await fs.rm(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ BACKUP_DIR, f), { force: true });
   }
   return { file, size };
 }
 
 export async function listBackups() {
   try {
-    const files = (await fs.readdir(BACKUP_DIR)).filter((f) => BACKUP_FILE_RE.test(f));
+    const files = (await fs.readdir(/*turbopackIgnore: true*/ BACKUP_DIR)).filter((f) => BACKUP_FILE_RE.test(f));
     const rows = await Promise.all(
       files.map(async (f) => {
-        const st = await fs.stat(path.join(BACKUP_DIR, f));
+        const st = await fs.stat(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ BACKUP_DIR, f));
         return { file: f, size: st.size, createdAt: st.mtime.toISOString() };
       })
     );
@@ -106,7 +107,8 @@ export const lastBackupError = () => lastError;
 
 /** Rejalashtiruvchidan: kuniga bir marta, BACKUP_HOUR soatidan keyin. */
 export async function dailyBackup(now = new Date()) {
-  if (process.env.BACKUP_ENABLED === "0") return null;
+  // Vercel’da pg_dump yo‘q — markazlar zaxirasi JSON ko‘rinishida (center-backup.ts)
+  if (process.env.BACKUP_ENABLED === "0" || isServerless()) return null;
   if (now.getHours() < Number(process.env.BACKUP_HOUR || 3)) return null;
   const key = `backup:${now.toISOString().slice(0, 10)}`;
   try {
@@ -140,7 +142,7 @@ async function sendOffsite(file: string, size: number) {
     await alertBackup(`Zaxira ${Math.round(size / 1024 / 1024)} MB — Telegram chegarasidan katta, nusxani boshqa joyga ko‘chiring`);
     return;
   }
-  const bytes = await fs.readFile(path.join(BACKUP_DIR, file));
+  const bytes = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ BACKUP_DIR, file));
   const ok = await sendTelegramDocument(chat, file, bytes, `🗄 CRM zaxira nusxasi · ${(size / 1024 / 1024).toFixed(1)} MB`, "application/octet-stream");
   if (!ok) throw new Error("Telegram faylni qabul qilmadi");
 }

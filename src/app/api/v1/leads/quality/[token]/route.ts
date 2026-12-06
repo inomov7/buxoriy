@@ -8,7 +8,7 @@ import { queueConversion } from "@/lib/meta-conversions";
 
 /**
  * Lid sifatini tashqi tizimdan belgilash: POST https://<domen>/api/v1/leads/quality/<token>
- * (token — universal lid webhook'i bilan bir xil; Sozlamalar → API havolalari).
+ * (token — universal lid webhook'i yoki admin yaratgan lid API manzili kaliti; Sozlamalar → API havolalari).
  * Tana (JSON yoki form): lid_id | lead_id (CRM id) yoki external_id | leadgen_id (Meta lid) yoki phone,
  *   quality: "qualified" | "unqualified" | "unrated" (yoki sifatli/sifatsiz, true/false, 1/0), reason (ixtiyoriy).
  */
@@ -33,9 +33,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const key = `quality:${token}`;
   if (checkLimit(key, 600).blocked) return json({ ok: false, error: "Juda ko‘p so‘rov" }, 429);
   hit(key, 10 * 60_000);
+  // Universal webhook kaliti yoki admin yaratgan faol lid API kaliti
   const settings = await systemPrisma.centerSettings.findUnique({ where: { leadWebhookToken: token }, select: { centerId: true } });
-  if (!settings?.centerId) return json({ ok: false, error: "not found" }, 404);
-  const centerId = settings.centerId;
+  const apiKey = settings?.centerId ? null : await systemPrisma.leadApiKey.findFirst({ where: { token, isActive: true }, select: { centerId: true } });
+  const centerId = settings?.centerId ?? apiKey?.centerId ?? null;
+  if (!centerId) return json({ ok: false, error: "not found" }, 404);
   if (!(await isCenterActive(centerId))) return json({ ok: false, error: "Markaz faol emas" }, 403);
 
   const text = await req.text().catch(() => "");

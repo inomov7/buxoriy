@@ -20,6 +20,8 @@ export interface ImportRow {
   parentName: string;
   parentPhone: string | null;
   groupName: string;
+  /** Tug‘ilgan sana (YYYY-MM-DD) — tabrik uchun, ixtiyoriy */
+  birthDate?: string | null;
   errors: string[];
   /** Shu markazda bu raqam bilan o‘quvchi bor — yangisi yaratilmaydi, faqat guruh/ota-ona yangilanadi */
   exists?: boolean;
@@ -35,7 +37,7 @@ const norm = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const HEADERS: Record<keyof Pick<ImportRow, "firstName" | "lastName" | "phone" | "parentName" | "parentPhone" | "groupName"> | "fullName", string[]> = {
+const HEADERS: Record<keyof Pick<ImportRow, "firstName" | "lastName" | "phone" | "parentName" | "parentPhone" | "groupName" | "birthDate"> | "fullName", string[]> = {
   fullName: ["fish", "fio", "ism familiya", "toliq ism", "фио", "full name", "oquvchi"],
   firstName: ["ism", "ismi", "имя", "first name", "name"],
   lastName: ["familiya", "familiyasi", "фамилия", "last name", "surname"],
@@ -43,6 +45,7 @@ const HEADERS: Record<keyof Pick<ImportRow, "firstName" | "lastName" | "phone" |
   parentName: ["otaona", "ota ona", "otaona ismi", "ota onasi", "родитель", "parent"],
   parentPhone: ["otaona telefoni", "ota ona telefoni", "otaona tel", "ota ona tel", "телефон родителя", "parent phone"],
   groupName: ["guruh", "guruhi", "группа", "group"],
+  birthDate: ["tugilgan sana", "tugilgan kun", "tugilgan", "дата рождения", "birthday", "birth date", "date of birth"],
 };
 
 function mapHeaders(header: string[]) {
@@ -50,7 +53,7 @@ function mapHeaders(header: string[]) {
   header.forEach((h, i) => {
     const n = norm(h);
     // Avval aniqroq (ota-ona telefoni) — keyin umumiy (telefon)
-    for (const key of ["parentPhone", "parentName", "fullName", "firstName", "lastName", "phone", "groupName"] as const) {
+    for (const key of ["birthDate", "parentPhone", "parentName", "fullName", "firstName", "lastName", "phone", "groupName"] as const) {
       if (map[key] !== undefined) continue;
       if (HEADERS[key].some((alias) => n === alias || (alias.length > 3 && n.includes(alias)))) {
         map[key] = i;
@@ -105,8 +108,8 @@ const cellText = (v: ExcelJS.CellValue): string => {
   return String(v);
 };
 
-/** Faylni o‘qib qatorlarga ajratadi (hali bazaga yozmaydi). */
-export async function parseStudentFile(file: File): Promise<{ rows: ImportRow[] } | { error: string }> {
+/** .xlsx yoki .csv faylni jadvalga (qatorlar × kataklar) aylantiradi — o‘quvchi va lid importi uchun umumiy. */
+export async function readTable(file: File, maxRows = MAX_IMPORT_ROWS): Promise<{ table: string[][] } | { error: string }> {
   const name = file.name.toLowerCase();
   let table: string[][];
   if (name.endsWith(".csv")) {
@@ -120,16 +123,42 @@ export async function parseStudentFile(file: File): Promise<{ rows: ImportRow[] 
     }
     const ws = wb.worksheets[0];
     if (!ws) return { error: "Faylda varaq yo‘q" };
-    table = [];
+    const rows: string[][] = [];
     ws.eachRow({ includeEmpty: false }, (row) => {
       const values = row.values as ExcelJS.CellValue[];
-      table.push(values.slice(1).map(cellText));
+      rows.push(values.slice(1).map(cellText));
     });
+    table = rows;
   } else {
     return { error: "Faqat .xlsx yoki .csv fayl qabul qilinadi (eski .xls — Excel’da .xlsx qilib saqlang)" };
   }
   if (table.length < 2) return { error: "Faylda sarlavha va kamida bitta qator bo‘lishi kerak" };
-  if (table.length - 1 > MAX_IMPORT_ROWS) return { error: `Bir martada ${MAX_IMPORT_ROWS} tadan ko‘p qator yuklab bo‘lmaydi` };
+  if (table.length - 1 > maxRows) return { error: `Bir martada ${maxRows} tadan ko‘p qator yuklab bo‘lmaydi` };
+  return { table };
+}
+
+/** Sarlavha matnini solishtirish uchun (apostrof, tire, bo‘shliqlarsiz, kichik harf). */
+export const normHeader = (s: string) => norm(s);
+
+/** 2010-05-21 / 21.05.2010 / 21/05/2010 → "2010-05-21" (noto‘g‘ri bo‘lsa null). */
+export function parseBirthDate(raw: string): string | null {
+  const t = raw.trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let y: number, mo: number, d: number;
+  if (m) [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else if ((m = t.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/))) [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else return null;
+  const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso || y < 1940 || date.getTime() > Date.now()) return null;
+  return iso;
+}
+
+/** Faylni o‘qib qatorlarga ajratadi (hali bazaga yozmaydi). */
+export async function parseStudentFile(file: File): Promise<{ rows: ImportRow[] } | { error: string }> {
+  const read = await readTable(file);
+  if ("error" in read) return read;
+  const table = read.table;
 
   const map = mapHeaders(table[0]);
   if (map.phone === undefined || (map.firstName === undefined && map.fullName === undefined)) {
@@ -154,6 +183,9 @@ export async function parseStudentFile(file: File): Promise<{ rows: ImportRow[] 
     if (!phone) errors.push("Telefon noto‘g‘ri");
     if (parentRaw && !parentPhone) errors.push("Ota-ona telefoni noto‘g‘ri");
     if (phone && seen.has(phone)) errors.push("Faylda takrorlangan raqam");
+    const bdRaw = get(r, "birthDate");
+    const birthDate = bdRaw ? parseBirthDate(bdRaw) : null;
+    if (bdRaw && !birthDate) errors.push("Tug‘ilgan sana noto‘g‘ri");
     if (phone) seen.add(phone);
     return {
       line: i + 2,
@@ -163,6 +195,7 @@ export async function parseStudentFile(file: File): Promise<{ rows: ImportRow[] 
       parentName: get(r, "parentName").slice(0, 80),
       parentPhone,
       groupName: get(r, "groupName").slice(0, 80),
+      birthDate,
       errors,
     };
   });
@@ -231,6 +264,7 @@ export async function importStudents(rows: ImportRow[], viaRequest?: JWTPayload)
         result.updated++;
       }
       const student = user.student ?? (await prisma.student.create({ data: { userId: user.id } }));
+      if (r.birthDate) await prisma.student.update({ where: { id: student.id }, data: { birthDate: new Date(`${r.birthDate}T00:00:00Z`) } });
 
       const group = r.groupName ? groupByName.get(norm(r.groupName)) : undefined;
       if (group && viaRequest) {
@@ -283,8 +317,9 @@ export async function importTemplate(): Promise<Buffer> {
     { header: "Ota-ona", key: "parent", width: 20 },
     { header: "Ota-ona telefoni", key: "parentPhone", width: 18 },
     { header: "Guruh", key: "group", width: 24 },
+    { header: "Tug‘ilgan sana", key: "birth", width: 14 },
   ];
   ws.getRow(1).font = { bold: true };
-  ws.addRow({ first: "Aziz", last: "Rahimov", phone: "+998901112233", parent: "Rahim Rahimov", parentPhone: "+998901112234", group: "Ingliz tili A1 - 1-guruh" });
+  ws.addRow({ first: "Aziz", last: "Rahimov", phone: "+998901112233", parent: "Rahim Rahimov", parentPhone: "+998901112234", group: "Ingliz tili A1 - 1-guruh", birth: "2010-05-21" });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

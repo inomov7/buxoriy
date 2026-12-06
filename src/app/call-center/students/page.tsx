@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { useState, useEffect } from "react";
 import { 
   Users, 
@@ -24,14 +25,14 @@ interface CallCenterStudent {
   courseName: string;
   teacherName: string;
   operatorName?: string | null;
-  balance: number;
+  subscription: { active: boolean; daysLeft: number | null; endDate: string } | null;
   status: "ACTIVE" | "DEBTOR" | "FROZEN";
 }
 
 export default function CallCenterStudentsPage() {
   const [students, setStudents] = useState<CallCenterStudent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("cc-students:searchQuery", "");
 
   useEffect(() => {
     fetch("/api/v1/owner/students")
@@ -142,15 +143,22 @@ export default function CallCenterStudentsPage() {
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <span>Balans:</span>
+                <span>Abonement:</span>
+                {/* Abonement holati (API balans emas, abonement muddatini beradi) */}
                 <span
-                  className={`font-mono font-bold ${
-                    s.balance < 0
-                      ? "text-red-600 dark:text-red-400"
-                      : "text-emerald-600 dark:text-emerald-400"
+                  className={`font-bold ${
+                    !s.subscription
+                      ? "text-[hsl(var(--muted-foreground))]"
+                      : s.subscription.active
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-red-600 dark:text-red-400"
                   }`}
                 >
-                  {s.balance.toLocaleString()} so&apos;m
+                  {!s.subscription
+                    ? "Yo‘q"
+                    : s.subscription.active
+                      ? `${s.subscription.daysLeft ?? 0} kun qoldi`
+                      : `Tugagan (${new Date(s.subscription.endDate).toLocaleDateString("ru-RU")})`}
                 </span>
               </div>
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   ScrollText, 
   Search, 
@@ -23,7 +24,7 @@ interface AuditLogEntry {
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-audit:searchQuery", "");
 
   useEffect(() => {
     fetch("/api/v1/owner/audit-logs")

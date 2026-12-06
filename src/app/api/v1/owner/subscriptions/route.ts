@@ -40,7 +40,7 @@ export async function GET() {
         endDate: s.endDate.toLocaleDateString("ru-RU"),
         price: s.course.price,
         daysLeft,
-        status: s.status,
+        status: s.status === "ACTIVE" && s.endDate.getTime() < now.getTime() ? "EXPIRED" : s.status,
         frozenUntil: s.frozenUntil?.toLocaleDateString("ru-RU") ?? null,
         freezeReason: s.freezeReason,
       };

@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
       name: p.name,
       status: p.status,
       subscribed: p.subscribed,
+      messaging: p.messaging,
+      igUsername: p.igUsername,
       connectedVia: p.connectedVia,
       lastLeadAt: p.lastLeadAt,
       lastSyncAt: p.lastSyncAt,
@@ -101,17 +103,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Token tekshiruvdan o‘tmadi: ${metaErrorText(e)}. Sahifa tokeni va leads_retrieval ruxsati kerak.` }, { status: 400 });
   }
 
-  const existing = await systemPrisma.metaPage.findUnique({ where: { pageId }, select: { id: true, centerId: true, status: true } });
+  const existing = await systemPrisma.metaPage.findUnique({ where: { pageId }, select: { id: true, centerId: true, status: true, messaging: true } });
   if (existing && existing.centerId !== centerId && existing.status !== "DISCONNECTED") {
     return NextResponse.json({ error: "Bu sahifa boshqa o‘quv markaziga ulangan" }, { status: 409 });
   }
   let subscribed = false;
   let lastError: string | null = null;
-  try {
-    await subscribePageToLeads(pageId, pageToken, ctx);
-    subscribed = true;
-  } catch (e) {
-    lastError = `Webhook obunasi bo‘lmadi (lidlar har 5 daqiqada tortib olinadi): ${metaErrorText(e)}`.slice(0, 500);
+  // Avval Direct yoqilgan bo‘lsa — xabarlar obunasi ham saqlanadi (yangi tokenda ruxsat bo‘lmasa — faqat lidlar)
+  let messaging = Boolean(existing?.messaging && existing.centerId === centerId);
+  if (messaging) {
+    try {
+      await subscribePageToLeads(pageId, pageToken, ctx, true);
+      subscribed = true;
+    } catch {
+      messaging = false;
+    }
+  }
+  if (!subscribed) {
+    try {
+      await subscribePageToLeads(pageId, pageToken, ctx);
+      subscribed = true;
+    } catch (e) {
+      lastError = `Webhook obunasi bo‘lmadi (lidlar har 5 daqiqada tortib olinadi): ${metaErrorText(e)}`.slice(0, 500);
+    }
   }
   const data = {
     centerId,
@@ -121,6 +135,8 @@ export async function POST(req: NextRequest) {
     connectedById: session.userId,
     status: "ACTIVE" as const,
     subscribed,
+    messaging,
+    ...(messaging ? {} : { igAccountId: null, igUsername: null }),
     lastError,
     lastErrorAt: lastError ? new Date() : null,
   };

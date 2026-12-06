@@ -27,10 +27,12 @@ export async function seatFreed(groupId: string) {
 
 /** Sozlamada yoqilgan bo‘lsa — navbatdagi birinchi N kishiga (N = bo‘sh joy) SMS taklif. */
 async function offerSeats(groupId: string, groupName: string, free: number) {
-  const s = await getCenterSettings();
-  if (!s.waitlistAutoOffer || !s.waitlistOfferText || !isSmsConfigured() || free <= 0) return 0;
-  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { courseId: true, course: { select: { name: true } } } });
+  if (free <= 0 || !isSmsConfigured()) return 0;
+  const group = await prisma.group.findUnique({ where: { id: groupId }, select: { courseId: true, course: { select: { name: true, centerId: true } } } });
   if (!group) return 0;
+  // Sozlama guruhning o‘z markazidan (so‘rovdan tashqarida chaqirilsa ham to‘g‘ri markaz)
+  const s = await getCenterSettings(group.course.centerId);
+  if (!s.waitlistAutoOffer || !s.waitlistOfferText) return 0;
   const entries = await prisma.waitlistEntry.findMany({
     where: { status: "WAITING", notifiedAt: null, OR: [{ groupId }, { groupId: null, courseId: group.courseId }] },
     orderBy: { createdAt: "asc" },

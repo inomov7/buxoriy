@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/shared/page-header";
 const SOURCE: Record<string, string> = {
   INSTAGRAM: "Instagram",
   FACEBOOK: "Facebook",
+  TIKTOK: "TikTok",
   TELEGRAM: "Telegram",
   PHONE: "Telefon",
   WEBSITE: "Sayt",

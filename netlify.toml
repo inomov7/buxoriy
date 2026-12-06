@@ -1,0 +1,9 @@
+# Netlify: Next.js avtomatik aniqlanadi (OpenNext adapteri). Qo‘llanma: deploy/NETLIFY.md
+[build]
+  # Prisma klienti → bazaga sxema (prisma db push) → Next build
+  command = "npm run deploy-build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"

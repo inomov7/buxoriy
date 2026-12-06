@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { authorize } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
 
-const SOURCES: LeadSource[] = ["INSTAGRAM", "FACEBOOK", "TELEGRAM", "PHONE", "WEBSITE", "ADVERTISEMENT", "REFERRAL", "OTHER"];
+const SOURCES: LeadSource[] = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "TELEGRAM", "PHONE", "WEBSITE", "ADVERTISEMENT", "REFERRAL", "OTHER"];
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function monthKey(d: Date) {

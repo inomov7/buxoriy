@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   CreditCard, 
   Search, 
@@ -59,7 +60,7 @@ export default function PaymentsPage() {
   const toast = useToast();
   const [payments, setPayments] = useState<PaymentData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-payments:searchQuery", "");
   const [methodFilter, setMethodFilter] = useState<string>("ALL");
   const [isNewPaymentOpen, setIsNewPaymentOpen] = useState(false);
 

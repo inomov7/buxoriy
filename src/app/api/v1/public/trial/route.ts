@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   const existing = await systemPrisma.lead.findFirst({ where: { centerId: center.id, phone }, orderBy: { createdAt: "desc" }, select: { id: true, status: true } });
   const note = `Sinov darsi: ${group?.name} · ${when} (markaz sahifasidan)`;
   if (existing && !["PAID", "REJECTED"].includes(existing.status)) {
-    await systemPrisma.lead.update({ where: { id: existing.id }, data: { status: "TRIAL_LESSON", nextContactDate: at, courseId: group?.courseId, note } });
+    await systemPrisma.lead.update({ where: { id: existing.id }, data: { status: "TRIAL_LESSON", statusChangedAt: new Date(), nextContactDate: at, courseId: group?.courseId, note } });
   } else {
     const lead = await systemPrisma.lead.create({
       data: { centerId: center.id, name, phone, source: "WEBSITE", status: "TRIAL_LESSON", courseId: group?.courseId, nextContactDate: at, note },

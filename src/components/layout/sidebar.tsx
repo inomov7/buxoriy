@@ -57,7 +57,7 @@ import {
   DatabaseBackup,
   PiggyBank,
   HandCoins,
-  MapPinned, UserCog, AlertTriangle, Hourglass, CalendarDays, FileCheck2 } from "lucide-react";
+  MapPinned, UserCog, AlertTriangle, Hourglass, CalendarDays, FileCheck2, Inbox, Bot } from "lucide-react";
 
 interface NavItem {
   title: string;
@@ -77,11 +77,14 @@ interface SidebarProps {
   /** Xodim roli ruxsatlari (null/undefined — to‘liq huquq) va rol nomi */
   permissions?: string[] | null;
   roleName?: string | null;
+  /** Telefonda pastki menyu bor — yuqoridagi suzuvchi menyu tugmasi kerak emas */
+  hasMobileNav?: boolean;
 }
 
 const creatorNavItems: NavItem[] = [
   { title: "Markazlar", href: "/creator", icon: <Building2 className="w-5 h-5" /> },
   { title: "Moliya", href: "/creator/billing", icon: <Wallet className="w-5 h-5" /> },
+  { title: "Onlayn to‘lovlar", href: "/creator/payments", icon: <CreditCard className="w-5 h-5" /> },
   { title: "Yordam so‘rovlari", href: "/creator/support", icon: <LifeBuoy className="w-5 h-5" /> },
   { title: "Tizim", href: "/creator/system", icon: <DatabaseBackup className="w-5 h-5" /> },
 ];
@@ -102,8 +105,10 @@ const ownerNavItems: NavItem[] = [
   { title: "So'z kartochkalari", href: "/owner/flashcards", icon: <Layers3 className="w-5 h-5" /> },
   { title: "Shaxsiy xabarlar", href: "/owner/messages", icon: <Mail className="w-5 h-5" /> },
   { title: "Leadlar", href: "/owner/leads", icon: <Target className="w-5 h-5" /> },
+  { title: "Direct xabarlar", href: "/owner/inbox", icon: <Inbox className="w-5 h-5" /> },
   { title: "Marketing", href: "/owner/marketing", icon: <Megaphone className="w-5 h-5" /> },
   { title: "Integratsiyalar", href: "/owner/integrations", icon: <Plug className="w-5 h-5" /> },
+  { title: "Avtomatlashtirish", href: "/owner/automation", icon: <Bot className="w-5 h-5" /> },
   { title: "Ketish xavfi", href: "/owner/churn", icon: <ShieldAlert className="w-5 h-5" /> },
   { title: "Qo‘ng‘iroqlar", href: "/owner/calls", icon: <PhoneCall className="w-5 h-5" /> },
   { title: "Operatorlar KPI", href: "/owner/operators-kpi", icon: <Award className="w-5 h-5" /> },
@@ -131,6 +136,7 @@ const ownerNavItems: NavItem[] = [
 const callCenterNavItems: NavItem[] = [
   { title: "Dashboard", href: "/call-center", icon: <LayoutDashboard className="w-5 h-5" /> },
   { title: "Leadlar", href: "/call-center/leads", icon: <UserPlus className="w-5 h-5" /> },
+  { title: "Direct xabarlar", href: "/call-center/inbox", icon: <Inbox className="w-5 h-5" /> },
   { title: "Guruh so‘rovlari", href: "/call-center/join-requests", icon: <UserCheck className="w-5 h-5" /> },
   { title: "Qayta aloqa", href: "/call-center/callbacks", icon: <PhoneForwarded className="w-5 h-5" /> },
   { title: "Qarzdorlar", href: "/call-center/debtors", icon: <AlertTriangle className="w-5 h-5" /> },
@@ -167,12 +173,19 @@ const teacherNavItems: NavItem[] = [
   { title: "Qurilmalarim", href: "/teacher/sessions", icon: <MonitorSmartphone className="w-5 h-5" /> },
 ];
 
-export function Sidebar({ role, userName, userRole, centerName, logoUrl, permissions, roleName }: SidebarProps) {
+export function Sidebar({ role, userName, userRole, centerName, logoUrl, permissions, roleName, hasMobileNav }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  // Telefondagi pastki menyudan "Menyu" bosilganda
+  useEffect(() => {
+    const open = () => setIsMobileOpen(true);
+    window.addEventListener("crm:open-menu", open);
+    return () => window.removeEventListener("crm:open-menu", open);
+  }, []);
 
   // Administrator sessiyani tugatsa — sahifa darhol login'ga o'tadi (keyingi bosishni kutmasdan)
   useEffect(() => {
@@ -356,7 +369,10 @@ export function Sidebar({ role, userName, userRole, centerName, logoUrl, permiss
       <button
         id="mobile-menu-button"
         onClick={() => setIsMobileOpen(true)}
-        className="lg:hidden fixed top-4 left-4 z-50 w-10 h-10 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] flex items-center justify-center shadow-lg"
+        className={cn(
+          "lg:hidden fixed top-4 left-4 z-50 w-10 h-10 rounded-xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] flex items-center justify-center shadow-lg",
+          hasMobileNav && "hidden"
+        )}
       >
         <Menu className="w-5 h-5 text-[hsl(var(--foreground))]" />
       </button>

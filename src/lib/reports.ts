@@ -27,7 +27,7 @@ export interface Report {
   summary: { label: string; value: string | number }[];
 }
 
-const SOURCE: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", TELEGRAM: "Telegram", PHONE: "Telefon", WEBSITE: "Sayt", ADVERTISEMENT: "Reklama", REFERRAL: "Tavsiya", OTHER: "Boshqa" };
+const SOURCE: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", TIKTOK: "TikTok", TELEGRAM: "Telegram", PHONE: "Telefon", WEBSITE: "Sayt", ADVERTISEMENT: "Reklama", REFERRAL: "Tavsiya", OTHER: "Boshqa" };
 const METHOD: Record<string, string> = { CASH: "Naqd", CLICK: "Click", PAYME: "Payme", BANK_CARD: "Karta", OTHER: "Boshqa" };
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const fullName = (u: { firstName: string; lastName: string } | null | undefined) => (u ? `${u.firstName} ${u.lastName}`.trim() : "—");

@@ -19,6 +19,8 @@ export interface KpiRow {
   revenue: number;
   newStudents: number;
   bonus: number;
+  qaScore: number | null;
+  qaCount: number;
 }
 const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
 const ymd = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Tashkent" });
@@ -96,7 +98,7 @@ export function OperatorKpi() {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-[hsl(var(--muted-foreground))]">
                     <tr>
-                      {["Operator", "Lidlar", "Bog‘langan", "O‘rtacha javob", "SLA buzildi", "Sifatli", "Sifatsiz", "O‘quvchi", "Yangi to‘lagan", "To‘lovlar", "Tushum", "Bonus"].map((h) => (
+                      {["Operator", "Lidlar", "Bog‘langan", "O‘rtacha javob", "SLA buzildi", "Sifatli", "Sifatsiz", "O‘quvchi", "Yangi to‘lagan", "To‘lovlar", "Tushum", "Qo‘ng‘iroq sifati", "Bonus"].map((h) => (
                         <th key={h} className="py-2 pr-3 font-medium whitespace-nowrap">
                           {h}
                         </th>
@@ -122,6 +124,9 @@ export function OperatorKpi() {
                         <td className="py-2 pr-3">{r.newStudents}</td>
                         <td className="py-2 pr-3">{r.payments}</td>
                         <td className="py-2 pr-3 whitespace-nowrap">{som(r.revenue)}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap" title={r.qaCount ? `${r.qaCount} ta qo‘ng‘iroq baholangan` : "Baholanmagan"}>
+                          {r.qaScore === null ? "—" : <Pill tone={r.qaScore >= 80 ? "green" : r.qaScore >= 50 ? "amber" : "red"}>{r.qaScore} ball</Pill>}
+                        </td>
                         <td className="py-2 pr-3 whitespace-nowrap font-bold">{som(r.bonus)}</td>
                       </tr>
                     ))}
@@ -166,12 +171,13 @@ export function MyKpiCard() {
   if (!me) return null;
   return (
     <Panel title="Mening natijam (shu oy)" icon={<Award className="w-4 h-4 text-amber-500" />}>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 text-sm">
         {[
           ["Lidlar", String(me.leads)],
           ["O‘rtacha javob", responseText(me.avgResponseMin)],
           ["O‘quvchi bo‘ldi", String(me.converted)],
           ["Tushum", som(me.revenue)],
+          ["Qo‘ng‘iroq sifati", me.qaScore === null ? "—" : `${me.qaScore} ball (${me.qaCount})`],
           ["Bonus", som(me.bonus)],
         ].map(([k, v]) => (
           <div key={k} className="p-3 rounded-xl bg-[hsl(var(--muted))]/60">

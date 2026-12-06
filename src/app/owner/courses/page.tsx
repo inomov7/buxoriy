@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   BookOpen, 
   Search, 
@@ -36,7 +37,7 @@ export default function CoursesPage() {
   const toast = useToast();
   const [courses, setCourses] = useState<CourseData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-courses:searchQuery", "");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [settingsCourse, setSettingsCourse] = useState<CourseData | null>(null);
 

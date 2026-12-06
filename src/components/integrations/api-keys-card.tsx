@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Copy, KeyRound, Link2, Loader2, RefreshCw 
 import { ago, api, btnGhost, btnPrimary, errText, inputCls, Panel, Pill, useStableToast } from "@/components/growth/common";
 
 interface Keys {
-  links: { metaWebhook: string; metaWebhookCenter: string; oauthRedirect: string; inboundWebhook: string | null; qualityApi: string | null; health: string };
+  links: { metaWebhook: string; metaWebhookCenter: string; oauthRedirect: string; inboundWebhook: string | null; qualityApi: string | null; tiktokWebhook: string | null; health: string };
   meta: {
     appId: string | null;
     appSecret: string | null;
@@ -149,6 +149,11 @@ export function ApiKeysCard() {
             label="Sifat API (lidni sifatli/sifatsiz belgilash)"
             value={k.links.qualityApi}
             hint={'POST — {"lead_id" | "external_id" (Meta lid) | "phone", "quality": "qualified" | "unqualified" | "unrated", "reason"}. Natija Meta’ga ham yuboriladi.'}
+          />
+          <Row
+            label="TikTok lid formalari webhook"
+            value={k.links.tiktokWebhook}
+            hint="TikTok Ads Manager → Leads Center → CRM integration (Custom API with Webhooks) yoki Zapier. Manzil va imzo siri — Integratsiyalar → TikTok."
           />
           <Row label="Monitoring (uptime tekshiruvi)" value={k.links.health} hint="UptimeRobot va h.k. shu manzilni tekshiradi; CRM to‘xtasa xabar beradi." />
         </section>

@@ -1,12 +1,13 @@
 import path from "path";
-import fs from "fs/promises";
 import { randomUUID } from "crypto";
+import { onVercel, storeFile, UPLOAD_DIR, VERCEL_BODY_LIMIT } from "@/lib/file-store";
 
 /**
  * Yuklangan fayllar `public/` ichida emas — production'da Next.js build'dan keyin
  * qo'shilgan public fayllarni bermaydi. UPLOAD_DIR ni doimiy diskka (volume) yo'naltiring.
  */
-export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
+// Ombor (disk yoki Vercel Blob) — src/lib/file-store.ts
+export { UPLOAD_DIR };
 
 /** Eski yozuvlar uchun: avval public/uploads ga saqlangan fayllar. */
 export const LEGACY_UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
@@ -82,7 +83,8 @@ export class UploadError extends Error {
 export async function saveUpload(file: File, kind?: UploadKind) {
   const resolved: UploadKind =
     kind ?? (file.type.startsWith("image/") || IMAGE_TYPES[path.extname(file.name).toLowerCase()] ? "image" : "audio");
-  const max = resolved === "image" ? IMAGE_MAX_BYTES : AUDIO_MAX_BYTES;
+  // Vercel funksiyasi ~4.5 MB dan katta so‘rov qabul qilmaydi
+  const max = Math.min(resolved === "image" ? IMAGE_MAX_BYTES : AUDIO_MAX_BYTES, onVercel() ? VERCEL_BODY_LIMIT : Infinity);
   if (file.size === 0 || file.size > max) {
     throw new UploadError(
       `Fayl hajmi ${Math.round(max / 1024 / 1024)} MB dan oshmasligi kerak`,
@@ -108,9 +110,7 @@ export async function saveUpload(file: File, kind?: UploadKind) {
   const folder = resolved === "image" ? "images" : "audio";
   const prefix = resolved === "image" ? "img" : "voice";
   const filename = `${prefix}_${randomUUID()}${ext}`;
-  const dir = path.join(UPLOAD_DIR, folder);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, filename), buffer);
+  await storeFile(`${folder}/${filename}`, buffer, resolved === "image" ? IMAGE_TYPES[ext] : AUDIO_TYPES[ext]);
 
   return {
     kind: resolved,

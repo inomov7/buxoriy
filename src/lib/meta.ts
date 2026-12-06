@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 
 /**
  * Meta (Facebook / Instagram) Graph API — reklama lidlari (Lead Ads) uchun.
@@ -31,6 +31,11 @@ export interface MetaApp {
 
 /** OAuth'da so‘raladigan ruxsatlar: sahifalar ro‘yxati, lidlarni o‘qish, webhook obunasi, reklama nomlari. */
 export const OAUTH_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_manage_ads", "leads_retrieval", "ads_read"];
+/**
+ * Direct xabarlari uchun qo‘shimcha ruxsatlar (Instagram Direct va Messenger). Ilova bu ruxsatlar uchun Meta
+ * tekshiruvidan (App Review) o‘tgan bo‘lishi kerak — shuning uchun alohida tugma bilan so‘raladi va lidlar ulanishini buzmaydi.
+ */
+export const OAUTH_MESSAGING_SCOPES = ["pages_messaging", "instagram_basic", "instagram_manage_messages"];
 
 /** Platforma (.env) ilovasi — markaz o‘zinikini sozlamagan bo‘lsa ishlatiladi. */
 export function metaAppConfig(): MetaApp | null {
@@ -132,13 +137,13 @@ function stateSecret() {
 }
 
 /** OAuth state: qaysi markaz va qaysi xodim ulayapti (imzolangan, 15 daqiqa amal qiladi). */
-export function signOAuthState(centerId: string, userId: string, appId: string) {
-  const payload = Buffer.from(JSON.stringify({ c: centerId, u: userId, a: appId, n: randomBytes(8).toString("hex"), e: Date.now() + STATE_TTL_MS })).toString("base64url");
+export function signOAuthState(centerId: string, userId: string, appId: string, messaging = false) {
+  const payload = Buffer.from(JSON.stringify({ c: centerId, u: userId, a: appId, m: messaging ? 1 : 0, n: randomBytes(8).toString("hex"), e: Date.now() + STATE_TTL_MS })).toString("base64url");
   const sig = createHmac("sha256", stateSecret()).update(`meta-oauth:${payload}`).digest("base64url");
   return `${payload}.${sig}`;
 }
 
-export function verifyOAuthState(state: string | null): { centerId: string; userId: string; appId: string } | null {
+export function verifyOAuthState(state: string | null): { centerId: string; userId: string; appId: string; messaging: boolean } | null {
   if (!state) return null;
   const [payload, sig] = state.split(".");
   if (!payload || !sig) return null;
@@ -147,16 +152,17 @@ export function verifyOAuthState(state: string | null): { centerId: string; user
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { c: string; u: string; a: string; e: number };
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { c: string; u: string; a: string; m?: number; e: number };
     if (!data.c || !data.u || !data.a || Date.now() > data.e) return null;
-    return { centerId: data.c, userId: data.u, appId: data.a };
+    return { centerId: data.c, userId: data.u, appId: data.a, messaging: data.m === 1 };
   } catch {
     return null;
   }
 }
 
-export function oauthDialogUrl(app: MetaApp, redirectUri: string, state: string, version?: string) {
-  const q = new URLSearchParams({ client_id: app.appId, redirect_uri: redirectUri, state, response_type: "code", scope: OAUTH_SCOPES.join(",") });
+export function oauthDialogUrl(app: MetaApp, redirectUri: string, state: string, version?: string, messaging = false) {
+  const scope = (messaging ? [...OAUTH_SCOPES, ...OAUTH_MESSAGING_SCOPES] : OAUTH_SCOPES).join(",");
+  const q = new URLSearchParams({ client_id: app.appId, redirect_uri: redirectUri, state, response_type: "code", scope });
   return `https://www.facebook.com/${isGraphVersion(version) ? version : GRAPH_VERSION}/dialog/oauth?${q}`;
 }
 
@@ -219,14 +225,120 @@ export async function pageTokenFromUserToken(pageId: string, userToken: string, 
   });
 }
 
-/** Sahifani ilovaning leadgen webhook'iga obuna qilish. */
-export async function subscribePageToLeads(pageId: string, pageToken: string, ctx: MetaCtx = {}) {
+/**
+ * Sahifani ilova webhook'iga obuna qilish: leadgen (lid formalari), messaging=true bo‘lsa — Direct/Messenger xabarlari ham.
+ * Obuna ro‘yxati har safar to‘liq almashtiriladi, shuning uchun ikkalasi birga yuboriladi.
+ */
+export async function subscribePageToLeads(pageId: string, pageToken: string, ctx: MetaCtx = {}, messaging = false) {
   await graph<{ success: boolean }>(`${encodeURIComponent(pageId)}/subscribed_apps`, {
     method: "POST",
     token: pageToken,
     ctx,
-    params: { subscribed_fields: "leadgen" },
+    params: { subscribed_fields: messaging ? "leadgen,messages,message_echoes" : "leadgen" },
   });
+}
+
+/** Sahifaga ulangan Instagram professional hisobi (Direct xabarlari shu ID bilan keladi). */
+export async function pageInstagramAccount(pageId: string, pageToken: string, ctx: MetaCtx = {}) {
+  const r = await graph<{ instagram_business_account?: { id: string; username?: string } }>(encodeURIComponent(pageId), {
+    token: pageToken,
+    ctx,
+    params: { fields: "instagram_business_account{id,username}" },
+  });
+  return r.instagram_business_account ?? null;
+}
+
+// ─── Direct xabarlari (Instagram Direct / Messenger) ───────────────────────
+
+/**
+ * Mijozga javob: oxirgi xabaridan 24 soat o‘tmagan bo‘lsa — oddiy javob (RESPONSE),
+ * 7 kungacha — HUMAN_AGENT belgisi bilan (ilovada shu ruxsat bo‘lishi kerak). Undan keyin Meta yuborishga ruxsat bermaydi.
+ */
+export async function sendPageMessage(pageId: string, pageToken: string, recipientId: string, text: string, ctx: MetaCtx = {}, humanAgent = false) {
+  return graph<{ recipient_id?: string; message_id?: string }>(`${encodeURIComponent(pageId)}/messages`, {
+    method: "POST",
+    token: pageToken,
+    ctx,
+    params: {
+      recipient: JSON.stringify({ id: recipientId }),
+      message: JSON.stringify({ text }),
+      messaging_type: humanAgent ? "MESSAGE_TAG" : "RESPONSE",
+      ...(humanAgent ? { tag: "HUMAN_AGENT" } : {}),
+    },
+  });
+}
+
+/** Mijoz ismi (Messenger) yoki nomi/username (Instagram). Ruxsat yetmasa — null. */
+export async function messagingProfile(userId: string, pageToken: string, platform: "instagram" | "messenger", ctx: MetaCtx = {}) {
+  try {
+    const r = await graph<{ name?: string; first_name?: string; last_name?: string; username?: string }>(encodeURIComponent(userId), {
+      token: pageToken,
+      ctx,
+      params: { fields: platform === "instagram" ? "name,username" : "first_name,last_name" },
+    });
+    const name = r.name ?? ([r.first_name, r.last_name].filter(Boolean).join(" ") || null);
+    return { name, username: r.username ?? null };
+  } catch {
+    return null;
+  }
+}
+
+// ─── Reklama auditoriyalari (Custom Audiences) ─────────────────────────────
+
+/** Telefon → Meta formati (faqat raqamlar, mamlakat kodi bilan) → SHA-256. Ochiq raqam Meta'ga yuborilmaydi. */
+export function hashPhoneForMeta(phone: string) {
+  return createHash("sha256").update(phone.replace(/\D/g, ""), "utf8").digest("hex");
+}
+
+export async function createCustomAudience(adAccountId: string, token: string, name: string, description: string, ctx: MetaCtx = {}) {
+  return graph<{ id: string }>(`${encodeURIComponent(adAccountId)}/customaudiences`, {
+    method: "POST",
+    token,
+    ctx: { version: ctx.version },
+    params: { name, description, subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY" },
+  });
+}
+
+/** Auditoriya a'zolarini to‘liq almashtirish (usersreplace) — 10 000 talik bo‘laklarda, bitta sessiya. */
+export async function replaceAudienceUsers(audienceId: string, token: string, hashes: string[], ctx: MetaCtx = {}) {
+  const BATCH = 10_000;
+  const sessionId = Date.now() * 1000 + randomInt(1000);
+  const batches = Math.max(1, Math.ceil(hashes.length / BATCH));
+  let received = 0;
+  for (let i = 0; i < batches; i++) {
+    const r = await graph<{ num_received?: number; num_invalid_entries?: number }>(`${encodeURIComponent(audienceId)}/usersreplace`, {
+      method: "POST",
+      token,
+      ctx: { version: ctx.version },
+      params: {
+        session: JSON.stringify({ session_id: sessionId, batch_seq: i + 1, last_batch_flag: i === batches - 1, estimated_num_total: hashes.length }),
+        payload: JSON.stringify({ schema: "PHONE_SHA256", data: hashes.slice(i * BATCH, (i + 1) * BATCH) }),
+      },
+    });
+    received = r.num_received ?? received;
+  }
+  return received;
+}
+
+/** O‘xshash auditoriya (Lookalike): manba auditoriyaga o‘xshash odamlar, masalan O‘zbekistonning 1% i. */
+export async function createLookalikeAudience(adAccountId: string, token: string, name: string, originId: string, country: string, ratio: number, ctx: MetaCtx = {}) {
+  return graph<{ id: string }>(`${encodeURIComponent(adAccountId)}/customaudiences`, {
+    method: "POST",
+    token,
+    ctx: { version: ctx.version },
+    params: { name, subtype: "LOOKALIKE", origin_audience_id: originId, lookalike_spec: JSON.stringify({ ratio, country }) },
+  });
+}
+
+export async function audienceInfo(audienceId: string, token: string, ctx: MetaCtx = {}) {
+  return graph<{ id: string; name?: string; approximate_count_lower_bound?: number; approximate_count_upper_bound?: number; operation_status?: { code?: number; description?: string } }>(
+    encodeURIComponent(audienceId),
+    { token, ctx: { version: ctx.version }, params: { fields: "name,approximate_count_lower_bound,approximate_count_upper_bound,operation_status" } }
+  );
+}
+
+export async function deleteAudience(audienceId: string, token: string, ctx: MetaCtx = {}) {
+  await graph<{ success: boolean }>(encodeURIComponent(audienceId), { method: "DELETE", token, ctx: { version: ctx.version } });
 }
 
 export async function unsubscribePage(pageId: string, pageToken: string, ctx: MetaCtx = {}) {

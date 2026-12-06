@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, type ScopedClient } from "@/lib/db";
 
 /**
  * Qarzdorlar: faol guruhdagi o‘quvchi, shu guruh kursi bo‘yicha abonementi tugagan yoki umuman yo‘q.
@@ -20,8 +20,8 @@ export interface Debtor {
   amount: number;
 }
 
-export async function listDebtors(now = new Date()): Promise<Debtor[]> {
-  const memberships = await prisma.groupStudent.findMany({
+export async function listDebtors(now = new Date(), db: ScopedClient = prisma): Promise<Debtor[]> {
+  const memberships = await db.groupStudent.findMany({
     where: { isActive: true, group: { status: "ACTIVE" }, student: { user: { isActive: true } } },
     select: {
       joinedAt: true,

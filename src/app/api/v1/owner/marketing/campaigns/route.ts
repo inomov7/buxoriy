@@ -46,6 +46,8 @@ export async function GET(req: NextRequest) {
   const blank = (name: string): Agg => ({ name, platforms: new Set(), leads: 0, qualified: 0, unqualified: 0, converted: 0, revenue: 0, reasons: new Map(), spend: 0, impressions: 0, clicks: 0 });
   for (const l of leads) {
     const ad = l.adInfo!;
+    // Kampaniyasiz sayt arizasi reklama hisobotiga kirmaydi (u "Manbalar" jadvalida "Sayt" bo‘lib ko‘rinadi)
+    if (ad.channel === "website" && !ad.campaignName && !ad.formName) continue;
     const name = ad.campaignName || ad.formName || (ad.channel === "webhook" ? "Webhook (kampaniya ko‘rsatilmagan)" : "Nomsiz kampaniya");
     const key = ad.campaignId || name;
     const a = by.get(key) ?? blank(name);

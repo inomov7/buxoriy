@@ -89,7 +89,7 @@ export default function TeacherDashboard() {
             Assalomu alaykum! 📚
           </h1>
           <p className="text-[hsl(var(--muted-foreground))] mt-1">
-            Bugungi real darslar va guruhlar ko&apos;rsatkichlari (PostgreSQL)
+            Bugungi real darslar va guruhlar ko&apos;rsatkichlari
           </p>
         </div>
 

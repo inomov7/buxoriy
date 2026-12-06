@@ -1,6 +1,8 @@
 import { AccessToken, TrackSource } from "livekit-server-sdk";
-import { prisma } from "@/lib/db";
-import { currentCenterId, liveKitRoomName } from "@/lib/tenant";
+import { prisma, systemPrisma } from "@/lib/db";
+import { stopRecordings } from "@/lib/recording";
+import { liveGuestKeyValid } from "@/lib/live-guest";
+import { liveKitRoomName } from "@/lib/tenant";
 
 export function getLivekitConfig() {
   const apiKey = process.env.LIVEKIT_API_KEY;
@@ -19,6 +21,8 @@ export async function createLivekitToken(opts: {
   identity: string;
   name: string;
   room: string;
+  /** Xona egasi markaz (VideoRoom / sessiya / o‘quvchi markazi) — LiveKit xonasi shu bilan ajratiladi */
+  centerId: string | null;
   ttl?: string;
   /** Ustoz ekran ulasha oladi; o'quvchi va mehmon — faqat mikrofon va kamera */
   isStaff?: boolean;
@@ -33,7 +37,7 @@ export async function createLivekitToken(opts: {
   });
   at.addGrant({
     // Turli markazlarda guruh nomlari bir xil bo‘lishi mumkin — LiveKit xonasi markaz bilan ajratiladi
-    room: liveKitRoomName(opts.room, await currentCenterId()),
+    room: liveKitRoomName(opts.room, opts.centerId),
     roomJoin: true,
     canPublish: true,
     canSubscribe: true,
@@ -74,6 +78,7 @@ export async function closeStaleVideoRooms() {
           duration: Math.max(1, Math.round((endedAt.getTime() - room.startedAt.getTime()) / 60000)),
         },
       });
+      void stopRecordings(room.id);
     }
   } catch (e) {
     console.error("Eskirgan efirlarni yopishda xato:", e);
@@ -87,6 +92,20 @@ export async function findActiveVideoRoom(room: string) {
     where: { livekitRoom: room, endedAt: null },
     orderBy: { startedAt: "desc" },
   });
+}
+
+/**
+ * Mehmon uchun efirdagi xona: bir xil nomli xonalar turli markazlarda bir vaqtda efirda
+ * bo‘lishi mumkin, shuning uchun mehmon kaliti qaysi efirga mos kelsa — o‘sha.
+ */
+export async function findGuestVideoRoom(room: string, key: string | null | undefined) {
+  if (!key) return null;
+  await closeStaleVideoRooms();
+  const candidates = await systemPrisma.videoRoom.findMany({
+    where: { livekitRoom: room, endedAt: null },
+    orderBy: { startedAt: "desc" },
+  });
+  return candidates.find((vr) => liveGuestKeyValid(vr.id, key)) ?? null;
 }
 
 /** Mehmon ismini tozalash: faqat ko'rsatish uchun, uzunligi cheklangan. */

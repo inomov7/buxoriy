@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { RoomServiceClient, DataPacket_Kind } from "livekit-server-sdk";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 import { findActiveVideoRoom } from "@/lib/livekit";
-import { currentCenterId, liveKitRoomName } from "@/lib/tenant";
+import { liveKitRoomName } from "@/lib/tenant";
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
 
     const client = new RoomServiceClient(wsUrl, apiKey, apiSecret);
     // LiveKit'dagi haqiqiy xona nomi (markaz bo‘yicha ajratilgan)
-    const lkRoom = liveKitRoomName(room, await currentCenterId());
+    const lkRoom = liveKitRoomName(room, activeRoom.centerId);
     const teacherName = `${session.firstName} ${session.lastName}`;
 
     if (muteAll) {

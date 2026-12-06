@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { notifyGroupStudents } from "@/lib/notify";
 import { authorize, canAccessGroup, forbidden } from "@/lib/api-auth";
 import { closeStaleVideoRooms } from "@/lib/livekit";
+import { ensureRecording, stopRecordings } from "@/lib/recording";
 
 export async function GET(req: NextRequest) {
   try {
@@ -118,6 +119,8 @@ export async function POST(req: NextRequest) {
       if (active) {
         if (!(await canAccessGroup(session, active.groupId))) return forbidden();
         await prisma.videoRoom.update({ where: { id: active.id }, data: { lastSeenAt: now } });
+        // Yozuv xona ochilishidan oldin boshlanib xato bergan yoki uzilgan bo'lsa — qayta ulanadi
+        void ensureRecording(active);
         return NextResponse.json({ success: true, isLive: true });
       }
       // Kompyuter uxlab qolib, efir signal yo'qligi uchun yopilgan bo'lsa — jimgina qayta ochamiz
@@ -132,6 +135,7 @@ export async function POST(req: NextRequest) {
           where: { id: recent.id },
           data: { endedAt: null, duration: null, lastSeenAt: now },
         });
+        void ensureRecording(recent);
         return NextResponse.json({ success: true, isLive: true, resumed: true });
       }
       return NextResponse.json({ success: true, isLive: false });
@@ -153,6 +157,7 @@ export async function POST(req: NextRequest) {
           where: { id: existing.id },
           data: { endedAt, duration: Math.max(1, durationMinutes) },
         });
+        void stopRecordings(existing.id);
       }
 
       return NextResponse.json({
@@ -207,6 +212,7 @@ export async function POST(req: NextRequest) {
       // boshlanish vaqtini buzmaymiz va o'quvchilarga qayta bildirishnoma yubormaymiz
       if (!videoRoom.endedAt) {
         await prisma.videoRoom.update({ where: { id: videoRoom.id }, data: { lastSeenAt: new Date() } });
+        void ensureRecording(videoRoom);
         return NextResponse.json({
           success: true,
           isLive: true,
@@ -239,6 +245,9 @@ export async function POST(req: NextRequest) {
         },
       });
     }
+
+    // Dars avtomatik yoziladi (xotira sozlangan bo'lsa) — o'tkazib yuborganlar keyin ko'radi
+    void ensureRecording(videoRoom);
 
     // O'quvchilarga: "Jonli dars boshlandi"
     void notifyGroupStudents(group.id, {

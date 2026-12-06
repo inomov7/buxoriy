@@ -4,6 +4,9 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { TelephonyBridge } from "@/components/telephony/telephony-bridge";
 import { Softphone } from "@/components/telephony/softphone";
 import { AppGate } from "@/components/shared/app-not-connected";
+import { RealtimePulse } from "@/components/realtime/realtime-pulse";
+import { MobileNav } from "@/components/layout/mobile-nav";
+import { ScrollKeeper } from "@/components/layout/scroll-keeper";
 
 export default async function OwnerLayout({
   children,
@@ -16,11 +19,12 @@ export default async function OwnerLayout({
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-[hsl(var(--background))]"
+      className="flex h-screen h-[100dvh] overflow-hidden bg-[hsl(var(--background))]"
       style={brand.primary ? ({ "--primary": brand.primary, "--ring": brand.primary, "--brand-accent": brand.primary } as React.CSSProperties) : undefined}
     >
       <Sidebar
         role="OWNER"
+        hasMobileNav
         centerName={brand.name}
         logoUrl={brand.logoUrl}
         permissions={access.perms ? [...access.perms] : null}
@@ -28,13 +32,17 @@ export default async function OwnerLayout({
         userName={`${session.firstName} ${session.lastName}`}
         userRole={session.role}
       />
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-4 lg:p-6 pt-20 lg:pt-6">
+      <main id="app-main" className="flex-1 overflow-y-auto">
+        {/* Telefonda pastda menyu — kontent uning ostida qolmasin */}
+        <div className="p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
           <AppGate>{children}</AppGate>
         </div>
       </main>
       <Softphone />
       <TelephonyBridge basePath="/owner" />
+      <RealtimePulse basePath="/owner" />
+      <ScrollKeeper />
+      <MobileNav basePath="/owner" permissions={access.perms ? [...access.perms] : null} />
     </div>
   );
 }

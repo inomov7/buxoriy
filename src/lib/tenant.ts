@@ -49,6 +49,11 @@ export const ROOT_MODELS = new Set<string>([
   "MetaSettings",
   "AdSpend",
   "InstallmentPlan",
+  "MetaAudience",
+  "MetaConversation",
+  "CallReview",
+  "LeadApiKey",
+  "CenterPayout",
 ]);
 
 type Filter = (centerId: string) => Record<string, unknown>;
@@ -60,6 +65,7 @@ const viaGroup: Filter = (c) => ({ group: { course: { centerId: c } } });
 const CHILD_PATHS: Record<string, Filter> = {
   CourseTariff: (c) => ({ course: { centerId: c } }),
   Installment: (c) => ({ plan: { centerId: c } }),
+  MetaMessage: (c) => ({ conversation: { centerId: c } }),
   SurveyResponse: (c) => ({ survey: { centerId: c } }),
   ExamResult: (c) => ({ exam: { centerId: c } }),
   SupportMessage: (c) => ({ ticket: { centerId: c } }),
@@ -82,6 +88,7 @@ const CHILD_PATHS: Record<string, Filter> = {
   Lesson: viaGroup,
   ChatRoom: viaGroup,
   Homework: viaGroup,
+  LessonRecording: viaGroup,
   Message: (c) => ({ chatRoom: { group: { course: { centerId: c } } } }),
   MessageAttachment: (c) => ({ message: { chatRoom: { group: { course: { centerId: c } } } } }),
   LibraryFile: (c) => ({ course: { centerId: c } }),
@@ -89,6 +96,7 @@ const CHILD_PATHS: Record<string, Filter> = {
   Grade: viaStudent,
   Subscription: viaStudent,
   Payment: viaStudent,
+  PaymentInvoice: viaStudent,
   HomeworkSubmission: viaStudent,
   XpEvent: viaStudent,
   StudentGoal: viaStudent,
@@ -283,8 +291,11 @@ export function scopeArgs(model: string, operation: string, args: Obj, centerId:
 /**
  * LiveKit xonasi nomi: markazlar orasida guruh nomlari bir xil bo‘lishi mumkin,
  * shuning uchun xona markaz bilan nomlanadi (mavjud markaz uchun — avvalgidek, prefikssiz).
+ * Mavjud markazda nomida `__` bo‘lgan guruh ham prefiks oladi — aks holda "<boshqaMarkazId>__X"
+ * deb nomlangan guruh o‘sha markazning xonasiga tushib qolardi.
  */
 export function liveKitRoomName(room: string, centerId: string | null): string {
-  if (!centerId || centerId === DEFAULT_CENTER_ID) return room;
-  return `${centerId}__${room}`;
+  const id = centerId || DEFAULT_CENTER_ID;
+  if (id === DEFAULT_CENTER_ID && !room.includes("__")) return room;
+  return `${id}__${room}`;
 }

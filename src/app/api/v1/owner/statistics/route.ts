@@ -60,6 +60,8 @@ export async function GET() {
 
     const channelNames: Record<string, string> = {
       INSTAGRAM: "Instagram",
+      FACEBOOK: "Facebook",
+      TIKTOK: "TikTok",
       TELEGRAM: "Telegram",
       WEBSITE: "Veb-sayt",
       REFERRAL: "Tavsiya (Og'izdan-og'izga)",

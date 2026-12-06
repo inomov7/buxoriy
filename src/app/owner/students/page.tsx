@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { useState, useEffect } from "react";
 import { 
   Users, 
@@ -52,8 +53,8 @@ export default function StudentsPage() {
   const [students, setStudents] = useState<StudentData[]>([]);
   const [availableGroups, setAvailableGroups] = useState<Array<{ id: string; name: string; course: string }>>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-students:searchQuery", "");
+  const [filterStatus, setFilterStatus] = usePersistentState<string>("owner-students:filterStatus", "ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [accountStudentId, setAccountStudentId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { blobRedirect } from "@/lib/file-store";
 import fs from "fs/promises";
 import path from "path";
 import { AUDIO_FILENAME_RE, AUDIO_TYPES, LEGACY_UPLOAD_DIR, UPLOAD_DIR } from "@/lib/uploads";
@@ -20,6 +21,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ file
   if (!AUDIO_FILENAME_RE.test(file)) {
     return new NextResponse(null, { status: 404 });
   }
+  const redirect = await blobRedirect(`audio/${file}`);
+  if (redirect) return redirect;
 
   const data = await readAudio(file);
   if (!data) return new NextResponse(null, { status: 404 });

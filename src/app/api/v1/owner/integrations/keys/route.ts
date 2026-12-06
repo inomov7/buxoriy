@@ -28,6 +28,7 @@ async function state(req: NextRequest, centerId: string) {
       oauthRedirect: `${base}/api/v1/meta/oauth/callback`,
       inboundWebhook: leadToken ? `${base}/api/v1/leads/inbound/${leadToken}` : null,
       qualityApi: leadToken ? `${base}/api/v1/leads/quality/${leadToken}` : null,
+      tiktokWebhook: cs.tiktokWebhookToken ? `${base}/api/v1/leads/tiktok/${cs.tiktokWebhookToken}` : null,
       health: `${base}/api/v1/health`,
     },
     meta: {

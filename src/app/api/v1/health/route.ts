@@ -2,6 +2,8 @@ import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { systemPrisma } from "@/lib/db";
 import { lastBackupError } from "@/lib/backup";
+import { CRON_TICK_KEY } from "@/lib/cron-state";
+import { isServerless } from "@/lib/runtime";
 
 /**
  * Monitoring: GET /api/v1/health — tashqi uptime xizmati (UptimeRobot va h.k.) shu manzilni tekshiradi.
@@ -25,8 +27,16 @@ export async function GET(req: NextRequest) {
   } catch {
     db = false;
   }
-  const tick = (globalThis as unknown as { __cronTick?: number }).__cronTick ?? null;
-  const cronOk = process.env.DISABLE_INTERNAL_CRON === "1" || (tick !== null && Date.now() - tick < 5 * 60_000);
+  // Tashqi cron (Vercel / DISABLE_INTERNAL_CRON) — oxirgi ishga tushish bazadan; ichki cron — shu jarayon xotirasidan
+  const external = isServerless() || process.env.DISABLE_INTERNAL_CRON === "1";
+  const tick = external
+    ? db
+      ? ((await systemPrisma.reminderLog.findUnique({ where: { key: CRON_TICK_KEY }, select: { createdAt: true } }).catch(() => null))?.createdAt.getTime() ?? null)
+      : null
+    : ((globalThis as unknown as { __cronTick?: number }).__cronTick ?? null);
+  // Server endigina ishga tushgan bo‘lsa (birinchi cron ~15 soniyada) — yolg‘on "o‘chiq" signal bermaslik uchun 2 daqiqa imtiyoz
+  // Tashqi cron kechasi siyrakroq ishlaydi (Netlify: 30 daqiqada) — 40 daqiqagacha normal
+  const cronOk = tick !== null ? Date.now() - tick < (external ? 40 : 5) * 60_000 : !external && process.uptime() < 120;
   const ok = db && cronOk;
   if (!authorized(req)) return NextResponse.json({ ok }, { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
+import { useLeadUrl } from "@/lib/use-lead-url";
 import {
   Target,
   Plus,
@@ -42,6 +44,9 @@ import { useDragAutoScroll } from "@/lib/use-drag-auto-scroll";
 import { useToast } from "@/components/shared/toast";
 import { generatePasswords } from "@/lib/passwords";
 import { LeadInsights, QualityBadge, type LeadQuality } from "@/components/leads/lead-insights";
+import { LeadImportButton } from "@/components/leads/lead-import-modal";
+import { SalesScriptButton } from "@/components/leads/sales-script-button";
+import { usePulse } from "@/components/realtime/realtime-pulse";
 import Link from "next/link";
 
 
@@ -116,6 +121,7 @@ export function getSourceBadgeStyle(source: string) {
   const s = source?.toUpperCase() || "";
   if (s.includes("FACEBOOK")) return "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25";
   if (s.includes("INSTAGRAM")) return "bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/25";
+  if (s.includes("TIKTOK")) return "bg-zinc-500/10 text-zinc-800 dark:text-zinc-200 border-zinc-500/25";
   if (s.includes("TELEGRAM")) return "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25";
   if (s.includes("PHONE") || s.includes("QO'NG'IROQ")) return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25";
   if (s.includes("WEBSITE")) return "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25";
@@ -347,12 +353,14 @@ export default function OwnerLeadsPage() {
   const toast = useToast();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSource, setSelectedSource] = useState<string>("ALL");
-  const [selectedQuality, setSelectedQuality] = useState<string>("ALL");
-  const [selectedCourse, setSelectedCourse] = useState<string>("ALL");
-  const [selectedOperator, setSelectedOperator] = useState<string>("ALL");
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [searchQuery, setSearchQuery] = usePersistentState("owner-leads:searchQuery", "");
+  const [selectedSource, setSelectedSource] = usePersistentState<string>("owner-leads:selectedSource", "ALL");
+  const [selectedQuality, setSelectedQuality] = usePersistentState<string>("owner-leads:selectedQuality", "ALL");
+  const [selectedCourse, setSelectedCourse] = usePersistentState<string>("owner-leads:selectedCourse", "ALL");
+  const [selectedOperator, setSelectedOperator] = usePersistentState<string>("owner-leads:selectedOperator", "ALL");
+  const [viewMode, setViewMode] = usePersistentState<"kanban" | "table">("owner-leads:viewMode", "kanban");
+  // Telefonda kanbanning qaysi ustuni ko‘rinadi
+  const [mobileColumn, setMobileColumn] = usePersistentState<LeadStatus | null>("owner-leads:mobileColumn", null);
   const [isNewLeadOpen, setIsNewLeadOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [callNote, setCallNote] = useState("");
@@ -457,6 +465,8 @@ export default function OwnerLeadsPage() {
 
   // Detailed Lead Modal State
   const [selectedDetailLead, setSelectedDetailLead] = useState<Lead | null>(null);
+  // Karta ochiq bo‘lsa manzilda ?lead= — telefonda "orqaga" va Esc kartani yopadi
+  useLeadUrl(selectedDetailLead?.id ?? null, () => setSelectedDetailLead(null));
   const [detailNoteInput, setDetailNoteInput] = useState("");
   const [copiedPhone, setCopiedPhone] = useState(false);
   const isDraggingRef = useRef(false);
@@ -487,9 +497,11 @@ export default function OwnerLeadsPage() {
 
   useEffect(() => {
     fetchLeads(true);
-    const interval = setInterval(() => fetchLeads(false), 4000);
-    return () => clearInterval(interval);
   }, [fetchLeads]);
+  // Real vaqt: yangi/o‘zgargan lid bo‘lsa darhol (puls), zaxira — har daqiqada
+  usePulse((d) => {
+    if (d.leadsChanged) fetchLeads(false);
+  });
 
   // Kiruvchi qo‘ng‘iroq oynasidan "Lead kartasi": ?lead=<id> yoki "crm:open-lead" hodisasi
   const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
@@ -560,6 +572,7 @@ export default function OwnerLeadsPage() {
         const srcUpper = (l.source || "").toUpperCase();
         if (selectedSource === "INSTAGRAM" && !srcUpper.includes("INSTAGRAM")) return false;
         if (selectedSource === "FACEBOOK" && !srcUpper.includes("FACEBOOK")) return false;
+        if (selectedSource === "TIKTOK" && !srcUpper.includes("TIKTOK")) return false;
         if (selectedSource === "TELEGRAM" && !srcUpper.includes("TELEGRAM")) return false;
         if (selectedSource === "WEBSITE" && !srcUpper.includes("WEBSITE")) return false;
         if (selectedSource === "PHONE" && !srcUpper.includes("PHONE") && !srcUpper.includes("QO'NG'IROQ")) return false;
@@ -976,9 +989,9 @@ export default function OwnerLeadsPage() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[hsl(var(--foreground))]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[hsl(var(--foreground))]">
             Leadlar Pipeline
           </h1>
           <p className="text-sm text-[hsl(var(--muted-foreground))]">
@@ -986,7 +999,7 @@ export default function OwnerLeadsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {/* View toggle */}
           <div className="flex items-center rounded-xl border border-[hsl(var(--border))] p-1 bg-[hsl(var(--card))]">
             <button
@@ -1011,6 +1024,8 @@ export default function OwnerLeadsPage() {
             </button>
           </div>
 
+          <SalesScriptButton />
+          <LeadImportButton apiBase="/api/v1/owner" onImported={() => fetchLeads()} />
           <button
             onClick={() => setIsNewLeadOpen(true)}
             className="flex items-center gap-2 px-4 py-2 rounded-xl gradient-primary text-white text-sm font-semibold hover:opacity-95 shadow-md shadow-blue-500/20 active:scale-[0.98] transition-all cursor-pointer"
@@ -1022,7 +1037,7 @@ export default function OwnerLeadsPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Jami Leadlar"
           value={totalLeads.toString()}
@@ -1057,7 +1072,7 @@ export default function OwnerLeadsPage() {
       <div className="space-y-2 p-3 rounded-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))]">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           {/* Search box */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0 lg:min-w-[240px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[hsl(var(--muted-foreground))]" />
             <input
               type="text"
@@ -1079,7 +1094,7 @@ export default function OwnerLeadsPage() {
           </div>
 
           {/* Filters row */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:justify-end items-center gap-2">
             {/* Source Filter */}
             <div className="relative flex-1 sm:flex-initial">
               <select
@@ -1090,6 +1105,7 @@ export default function OwnerLeadsPage() {
                 <option value="ALL">Manba: Barchasi</option>
                 <option value="INSTAGRAM">📸 Instagram</option>
                 <option value="FACEBOOK">📘 Facebook</option>
+                <option value="TIKTOK">🎵 TikTok</option>
                 <option value="TELEGRAM">✈️ Telegram</option>
                 <option value="WEBSITE">🌐 Veb-sayt</option>
                 <option value="PHONE">📞 Qo&apos;ng&apos;iroq</option>
@@ -1205,7 +1221,25 @@ export default function OwnerLeadsPage() {
 
       {/* Kanban View */}
       {!loading && viewMode === "kanban" && (
-        <div className="flex gap-5 overflow-x-auto pb-8 pt-1 items-start min-h-[620px] scrollbar-thin">
+        <>
+        {/* Telefon: holat yorliqlari — bitta ustun ko‘rinadi */}
+        <div className="lg:hidden flex gap-2 overflow-x-auto pb-1 -mx-3 px-3 scrollbar-none sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
+          {columns.map((col) => {
+            const n = filteredLeads.filter((l) => getColumnStatus(l.status) === col.status).length;
+            const on = (mobileColumn ?? columns[0].status) === col.status;
+            return (
+              <button
+                key={col.status}
+                type="button"
+                onClick={() => setMobileColumn(col.status)}
+                className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${on ? "bg-[hsl(var(--primary))] text-white border-[hsl(var(--primary))]" : "bg-[hsl(var(--card))] border-[hsl(var(--border))] text-[hsl(var(--foreground))]"}`}
+              >
+                {col.title} <span className={on ? "text-white/80" : "text-[hsl(var(--muted-foreground))]"}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-5 lg:overflow-x-auto pb-8 pt-1 items-start lg:min-h-[620px] scrollbar-thin">
           {columns.map((col) => {
             const colLeads = filteredLeads.filter(
               (l) => getColumnStatus(l.status) === col.status
@@ -1231,11 +1265,11 @@ export default function OwnerLeadsPage() {
             return (
               <div
                 key={col.status}
-                className={`flex flex-col rounded-2xl border-t-[3px] ${
+                className={`${(mobileColumn ?? columns[0].status) === col.status ? "flex" : "hidden lg:flex"} flex-col rounded-2xl border-t-[3px] ${
                   col.borderColor
                 } border border-[hsl(var(--border))] bg-gradient-to-b ${
                   col.color
-                } w-[330px] min-w-[330px] max-w-[330px] shrink-0 p-4 shadow-sm transition-all duration-200 ${
+                } w-full lg:w-[330px] lg:min-w-[330px] lg:max-w-[330px] shrink-0 p-3 sm:p-4 shadow-sm transition-all duration-200 ${
                   isOver
                     ? "ring-2 ring-[hsl(var(--primary))] ring-offset-2 ring-offset-[hsl(var(--background))] scale-[1.01]"
                     : ""
@@ -1496,6 +1530,7 @@ export default function OwnerLeadsPage() {
             );
           })}
         </div>
+        </>
       )}
 
       {/* Table View */}
@@ -1527,7 +1562,10 @@ export default function OwnerLeadsPage() {
                       className="hover:bg-[hsl(var(--muted))]/40 transition-colors"
                     >
                       <td className="px-6 py-4 font-medium text-[hsl(var(--foreground))]">
-                        {lead.fullName}
+                        {/* Jadvalda ham lid kartasi ochiladi (filtrlar o‘zgarmaydi) */}
+                        <button type="button" onClick={() => setSelectedDetailLead(lead)} className="text-left hover:underline hover:text-[hsl(var(--primary))] cursor-pointer" title="Lid kartasini ochish">
+                          {lead.fullName}
+                        </button>
                       </td>
                       <td className="px-6 py-4">
                         <a
@@ -2332,10 +2370,11 @@ export default function OwnerLeadsPage() {
 
       {/* MODAL 5: Lead Detailed View (Batafsil ma'lumot) */}
       {selectedDetailLead && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
-          <div className="w-full max-w-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-3xl shadow-2xl overflow-hidden flex flex-col my-8">
+        <div className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+          {/* Telefonda — to‘liq ekran: sarlavha tepada, amallar pastda doim ko‘rinadi */}
+          <div className="w-full max-w-2xl bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-none sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:my-8">
             {/* Header */}
-            <div className="p-6 border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30 flex items-start justify-between gap-4">
+            <div className="p-4 sm:p-6 shrink-0 border-b border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30 flex items-start justify-between gap-4">
               <div className="flex items-center gap-4">
                 <div className="w-14 h-14 rounded-2xl gradient-primary text-white flex items-center justify-center text-xl font-bold shadow-md shadow-blue-500/20 shrink-0">
                   {selectedDetailLead.fullName
@@ -2400,7 +2439,7 @@ export default function OwnerLeadsPage() {
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 space-y-6 overflow-y-auto max-h-[70vh]">
+            <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto flex-1 sm:flex-none sm:max-h-[70vh]">
               {/* Pipeline Status Stepper */}
               <div>
                 <label className="text-xs font-bold uppercase tracking-wider text-[hsl(var(--muted-foreground))] block mb-2.5">
@@ -2448,7 +2487,7 @@ export default function OwnerLeadsPage() {
               </div>
 
               {/* Key Lead Info Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                 <div className="p-3.5 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
                   <div className="text-xs text-[hsl(var(--muted-foreground))] font-medium mb-1">
                     Qiziqqan kursi
@@ -2615,8 +2654,8 @@ export default function OwnerLeadsPage() {
             </div>
 
             {/* Modal Footer Actions */}
-            <div className="p-4 border-t border-[hsl(var(--border))] bg-[hsl(var(--muted))]/20 flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
+            <div className="p-3 sm:p-4 shrink-0 border-t border-[hsl(var(--border))] bg-[hsl(var(--muted))]/20 flex items-center justify-between flex-wrap gap-2" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+              <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
                 <a
                   href={`tel:${selectedDetailLead.phone}`}
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors cursor-pointer"

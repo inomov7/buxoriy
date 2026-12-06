@@ -168,7 +168,17 @@ export function LeadInsights({ leadId, apiBase, onQualityChange }: { leadId: str
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-[hsl(var(--foreground))] flex items-center gap-1.5">
               <Megaphone className="w-4 h-4 text-pink-500" />
-              {ad.channel === "meta" ? `${PLATFORM[ad.platform ?? ""] ?? "Meta"} reklamasi` : "Webhook orqali"}
+              {ad.channel === "meta"
+                ? `${PLATFORM[ad.platform ?? ""] ?? "Meta"} reklamasi`
+                : ad.channel === "website"
+                  ? "Sayt orqali"
+                  : ad.channel === "api"
+                    ? "API orqali"
+                    : ad.channel === "tiktok"
+                      ? "TikTok reklamasi"
+                      : ad.channel === "direct"
+                        ? "Direct xabar"
+                        : "Webhook orqali"}
             </h4>
             {ad.submittedAt && <span className="text-[11px] text-[hsl(var(--muted-foreground))]">{fmtDate(ad.submittedAt, true)}</span>}
           </div>

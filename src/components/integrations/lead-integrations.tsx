@@ -6,6 +6,9 @@ import { AlertTriangle, CheckCircle2, Copy, Megaphone, KeyRound, Link2, Loader2,
 import { ago, api, btnGhost, btnPrimary, errText, fmtDate, inputCls, Panel, Pill, useStableToast } from "@/components/growth/common";
 import { ApiKeysCard } from "@/components/integrations/api-keys-card";
 import { LeadRulesCard } from "@/components/integrations/lead-rules-card";
+import { AudiencesCard } from "@/components/integrations/audiences-card";
+import { TikTokCard } from "@/components/integrations/tiktok-card";
+import { LeadApisCard } from "@/components/integrations/lead-apis-card";
 
 interface MetaState {
   app: { configured: boolean; verifyTokenSet: boolean; webhookUrl: string; redirectUri: string; graphVersion: string };
@@ -16,6 +19,8 @@ interface MetaState {
     name: string;
     status: "ACTIVE" | "ERROR" | "DISCONNECTED";
     subscribed: boolean;
+    messaging: boolean;
+    igUsername: string | null;
     connectedVia: string;
     lastLeadAt: string | null;
     lastSyncAt: string | null;
@@ -48,8 +53,8 @@ const OAUTH_ERRORS: Record<string, string> = {
 };
 
 /** Facebook ruxsat oynasiga to‘liq sahifa o‘tishi (API manzili Facebook'ga yo‘naltiradi). */
-function goConnect() {
-  window.location.assign(`${window.location.origin}/api/v1/owner/integrations/meta/connect`);
+function goConnect(messaging = false) {
+  window.location.assign(`${window.location.origin}/api/v1/owner/integrations/meta/connect${messaging ? "?messaging=1" : ""}`);
 }
 
 function copy(text: string, toast: ReturnType<typeof useStableToast>) {
@@ -63,8 +68,11 @@ export function LeadIntegrations() {
   return (
     <div className="space-y-6">
       <MetaCard />
+      <TikTokCard />
+      <LeadApisCard />
       <LeadRulesCard />
       <ConversionsCard />
+      <AudiencesCard />
       <ApiKeysCard />
       <WebhookCard />
     </div>
@@ -108,7 +116,15 @@ function MetaCard() {
     setBusy(`${id}:${action}`);
     try {
       const r = await api<{ found?: number; added?: number }>(`/api/v1/owner/integrations/meta/${id}`, { method: "PATCH", json: { action, ...extra } });
-      toast.success(action === "resubscribe" ? "Webhook obunasi yangilandi" : `Tekshirildi: ${r.found ?? 0} ta lid, ${r.added ?? 0} tasi yangi`);
+      toast.success(
+        action === "resubscribe"
+          ? "Webhook obunasi yangilandi"
+          : action === "messaging"
+            ? extra.enable === false
+              ? "Direct xabarlari o‘chirildi"
+              : `Direct xabarlari yoqildi${(r as { instagram?: string | null }).instagram ? ` (@${(r as { instagram?: string | null }).instagram})` : ""}`
+            : `Tekshirildi: ${r.found ?? 0} ta lid, ${r.added ?? 0} tasi yangi`
+      );
       await load();
     } catch (e) {
       toast.error(errText(e));
@@ -161,9 +177,14 @@ function MetaCard() {
       icon={<Megaphone className="w-4 h-4 text-blue-600" />}
       action={
         s.app.configured ? (
-          <button type="button" onClick={goConnect} className={btnPrimary}>
-            <Link2 className="w-4 h-4" /> Facebook bilan ulash
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => goConnect(true)} className={btnGhost} title="Lidlar + Instagram Direct va Messenger xabarlari (ilova App Review’dan o‘tgan bo‘lishi kerak)">
+              Direct bilan ulash
+            </button>
+            <button type="button" onClick={() => goConnect()} className={btnPrimary}>
+              <Link2 className="w-4 h-4" /> Facebook bilan ulash
+            </button>
+          </div>
         ) : null
       }
     >
@@ -203,6 +224,7 @@ function MetaCard() {
                       {p.name}
                       {p.status === "ACTIVE" ? <Pill tone="green">Ishlayapti</Pill> : <Pill tone="red">Muammo</Pill>}
                       {p.subscribed ? <Pill tone="sky">Webhook</Pill> : <Pill tone="amber">Faqat 5 daqiqalik tekshiruv</Pill>}
+                      {p.messaging && <Pill tone="violet">Direct{p.igUsername ? ` · @${p.igUsername}` : ""}</Pill>}
                     </p>
                     <p className="text-xs text-[hsl(var(--muted-foreground))] mt-0.5">
                       ID {p.pageId} · {p.connectedVia === "oauth" ? "Facebook orqali ulangan" : "Qo‘lda ulangan"} · {fmtDate(p.createdAt)}
@@ -227,6 +249,14 @@ function MetaCard() {
                         Webhook’ni yoqish
                       </button>
                     )}
+                    <button
+                      className={btnGhost}
+                      disabled={!!busy}
+                      title="Instagram Direct va Messenger xabarlari CRM’ga tushadi (sahifa tokenida pages_messaging / instagram_manage_messages ruxsati kerak)"
+                      onClick={() => act(p.id, "messaging", { enable: !p.messaging })}
+                    >
+                      {busy === `${p.id}:messaging` && <Loader2 className="w-4 h-4 animate-spin" />} {p.messaging ? "Direct’ni o‘chirish" : "Direct xabarlarini yoqish"}
+                    </button>
                     <button className={`${btnGhost} text-rose-600`} disabled={!!busy} onClick={() => disconnect(p.id, p.name)} title="Uzish">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -265,7 +295,7 @@ function MetaCard() {
                       {p.status === "ERROR" && s.app.configured && (
                         <>
                           {" "}
-                          <button type="button" onClick={goConnect} className="underline font-semibold cursor-pointer">
+                          <button type="button" onClick={() => goConnect()} className="underline font-semibold cursor-pointer">
                             Qayta ulash
                           </button>
                         </>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { blobRedirect } from "@/lib/file-store";
 import { createReadStream } from "fs";
 import fs from "fs/promises";
 import path from "path";
@@ -13,6 +14,8 @@ import { LIVE_FILENAME_RE, LIVE_MIME } from "@/lib/presentation";
 export async function GET(req: NextRequest, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params;
   if (!LIVE_FILENAME_RE.test(file)) return new NextResponse(null, { status: 404 });
+  const redirect = await blobRedirect(`live/${file}`);
+  if (redirect) return redirect;
   const fullPath = path.join(UPLOAD_DIR, "live", file);
 
   let size: number;

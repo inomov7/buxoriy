@@ -9,6 +9,7 @@ export async function GET(req: NextRequest) {
   const { error } = await authorize(["OWNER"]);
   if (error) return error;
   const st = req.nextUrl.searchParams.get("status") ?? "ACTIVE";
+  if (!["ACTIVE", "COMPLETED", "CANCELLED", "ALL"].includes(st)) return NextResponse.json({ error: "status: ACTIVE | COMPLETED | CANCELLED | ALL" }, { status: 400 });
   const plans = await prisma.installmentPlan.findMany({
     where: st === "ALL" ? {} : { status: st as "ACTIVE" | "COMPLETED" | "CANCELLED" },
     orderBy: { createdAt: "desc" },

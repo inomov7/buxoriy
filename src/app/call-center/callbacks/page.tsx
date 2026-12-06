@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { 
   PhoneForwarded, 
   Search, 
@@ -13,6 +14,7 @@ import {
   Loader2
 } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
+import { usePulse } from "@/components/realtime/realtime-pulse";
 
 interface CallbackItem {
   id: string;
@@ -28,7 +30,7 @@ interface CallbackItem {
 export default function CallbacksPage() {
   const [callbacks, setCallbacks] = useState<CallbackItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = usePersistentState("cc-callbacks:searchQuery", "");
 
   const fetchCallbacks = (isInitial = false) => {
     if (isInitial) setLoading(true);
@@ -47,9 +49,10 @@ export default function CallbacksPage() {
 
   useEffect(() => {
     fetchCallbacks(true);
-    const interval = setInterval(() => fetchCallbacks(false), 5000);
-    return () => clearInterval(interval);
   }, []);
+  usePulse((d) => {
+    if (d.callbacksChanged || d.leadsChanged) fetchCallbacks(false);
+  });
 
   const filteredCallbacks = callbacks.filter(
     (c) =>
@@ -86,7 +89,7 @@ export default function CallbacksPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <StatCard
           title="Kutilayotgan qo'ng'iroqlar"
           value={pendingCount.toString()}

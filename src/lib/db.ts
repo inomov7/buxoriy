@@ -7,10 +7,23 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /**
+ * Neon / Supabase pooler (PgBouncer, tranzaksiya rejimi) orqali ulanganda Prisma tayyorlangan so‘rovlarni
+ * ishlatmasligi kerak — `pgbouncer=true` avtomatik qo‘shiladi (Vercel serverless uchun).
+ */
+function pooledUrl(): string | null {
+  // Netlify DB (Neon) integratsiyasi manzilni NETLIFY_DATABASE_URL nomi bilan beradi
+  const fromEnv = process.env.DATABASE_URL;
+  const url = fromEnv || process.env.NETLIFY_DATABASE_URL;
+  if (!url) return null;
+  if (/[?&]pgbouncer=/.test(url) || !/-pooler\.|pooler\.supabase\.com|:6543\//.test(url)) return fromEnv ? null : url;
+  return `${url}${url.includes("?") ? "&" : "?"}pgbouncer=true`;
+}
+
+/**
  * Cheklanmagan mijoz — faqat markazlar bo‘ylab ishlashi SHART bo‘lgan joylarda:
  * login (raqam bir nechta markazda bo‘lishi mumkin), Creator paneli, cron va webhooklar.
  */
-export const systemPrisma = globalForPrisma.basePrisma ?? new PrismaClient();
+export const systemPrisma = globalForPrisma.basePrisma ?? new PrismaClient(pooledUrl() ? { datasources: { db: { url: pooledUrl()! } } } : undefined);
 if (process.env.NODE_ENV !== "production") globalForPrisma.basePrisma = systemPrisma;
 setLookupClient(systemPrisma);
 
@@ -31,6 +44,27 @@ export const prisma = systemPrisma.$extends({
     },
   },
 });
+
+/**
+ * Aniq bir markaz bilan cheklangan mijoz — so‘rovdan tashqarida (cron, fon vazifalari) markaz bo‘yicha
+ * hisob-kitob uchun: `prisma` bilan bir xil qoidalar, faqat markaz tokendan emas, argumentdan olinadi.
+ */
+export function centerPrisma(centerId: string) {
+  return systemPrisma.$extends({
+    name: "tenant",
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          if (!ROOT_MODELS.has(model) && !tenantFilter(model, "x")) return query(args);
+          return query(scopeArgs(model, operation, (args ?? {}) as Record<string, unknown>, centerId) as typeof args);
+        },
+      },
+    },
+  });
+}
+
+/** `prisma` yoki `centerPrisma(...)` — markaz bo‘yicha cheklangan mijoz. */
+export type ScopedClient = typeof prisma | ReturnType<typeof centerPrisma>;
 
 /** Interaktiv tranzaksiya ichidagi mijoz (markaz cheklovi bilan). */
 export type TxClient = Omit<typeof prisma, ITXClientDenyList>;

@@ -1,12 +1,8 @@
-import path from "path";
-import fs from "fs/promises";
-import { createWriteStream } from "fs";
-import { Readable } from "stream";
-import { pipeline } from "stream/promises";
 import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { UPLOAD_DIR, UploadError } from "@/lib/uploads";
+import { UploadError } from "@/lib/uploads";
+import { onVercel, storeFile, VERCEL_BODY_LIMIT } from "@/lib/file-store";
 import { findActiveVideoRoom } from "@/lib/livekit";
 
 /**
@@ -214,21 +210,13 @@ export async function saveLiveFile(file: File) {
   if (!detected) {
     throw new UploadError("Faqat rasm (JPG, PNG, WEBP) yoki video (MP4, WEBM) qabul qilinadi", 415);
   }
-  const max = detected.kind === "video" ? VIDEO_MAX_BYTES : SLIDE_MAX_BYTES;
+  const max = Math.min(detected.kind === "video" ? VIDEO_MAX_BYTES : SLIDE_MAX_BYTES, onVercel() ? VERCEL_BODY_LIMIT : Infinity);
   if (file.size > max) {
     throw new UploadError(`Fayl hajmi ${Math.round(max / 1024 / 1024)} MB dan oshmasligi kerak`, 413);
   }
 
   const filename = `${detected.kind}_${randomUUID()}${detected.ext}`;
-  const dir = path.join(UPLOAD_DIR, "live");
-  await fs.mkdir(dir, { recursive: true });
-  const target = path.join(dir, filename);
-  try {
-    await pipeline(Readable.fromWeb(file.stream() as unknown as import("stream/web").ReadableStream), createWriteStream(target));
-  } catch (e) {
-    await fs.rm(target, { force: true });
-    throw e;
-  }
+  await storeFile(`live/${filename}`, file.stream(), LIVE_MIME[detected.ext]);
   return { url: `${LIVE_URL_PREFIX}${filename}`, kind: detected.kind, size: file.size };
 }
 
@@ -237,36 +225,44 @@ export async function saveLiveFile(file: File) {
  * hajm chegarasi yozish davomida tekshiriladi, fayl turi birinchi baytlardan aniqlanadi.
  */
 export async function saveLiveVideoFromStream(body: ReadableStream<Uint8Array>) {
-  const dir = path.join(UPLOAD_DIR, "live");
-  await fs.mkdir(dir, { recursive: true });
-  const tmp = path.join(dir, `tmp_${randomUUID()}`);
-  let size = 0;
+  // Birinchi baytlardan turini aniqlaymiz (nom kengaytmasi shunga bog‘liq), keyin oqimni to‘liq yozamiz
+  const reader = body.getReader();
+  const buffered: Uint8Array[] = [];
   let head = Buffer.alloc(0);
-  const counter = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
+  while (head.length < 16) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffered.push(value);
+    head = Buffer.concat([head, Buffer.from(value)]);
+  }
+  const detected = sniff(head.subarray(0, 16));
+  if (!detected || detected.kind !== "video") {
+    await reader.cancel().catch(() => undefined);
+    throw new UploadError("Havoladagi fayl MP4/WEBM video emas", 415);
+  }
+  let size = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = buffered.shift() ?? (await reader.read()).value;
+      if (!chunk) {
+        controller.close();
+        return;
+      }
       size += chunk.byteLength;
       if (size > VIDEO_MAX_BYTES) {
         controller.error(new UploadError(`Video ${Math.round(VIDEO_MAX_BYTES / 1024 / 1024)} MB dan katta`, 413));
+        await reader.cancel().catch(() => undefined);
         return;
       }
-      if (head.length < 16) head = Buffer.concat([head, Buffer.from(chunk.subarray(0, 16))]);
       controller.enqueue(chunk);
     },
+    cancel() {
+      void reader.cancel().catch(() => undefined);
+    },
   });
-  try {
-    await pipeline(
-      Readable.fromWeb(body.pipeThrough(counter) as unknown as import("stream/web").ReadableStream),
-      createWriteStream(tmp)
-    );
-    const detected = sniff(head);
-    if (!detected || detected.kind !== "video") throw new UploadError("Havoladagi fayl MP4/WEBM video emas", 415);
-    const filename = `video_${randomUUID()}${detected.ext}`;
-    await fs.rename(tmp, path.join(dir, filename));
-    return { url: `${LIVE_URL_PREFIX}${filename}`, size };
-  } catch (e) {
-    await fs.rm(tmp, { force: true });
-    throw e;
-  }
+  const filename = `video_${randomUUID()}${detected.ext}`;
+  await storeFile(`live/${filename}`, stream, LIVE_MIME[detected.ext]);
+  return { url: `${LIVE_URL_PREFIX}${filename}`, size };
 }
 
 export interface LibraryLiveCache {

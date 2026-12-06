@@ -30,6 +30,7 @@ interface Account {
   lastLoginAt: string | null;
   createdAt: string;
   notes: string | null;
+  birthDate: string | null;
   smsHistory: { id: string; purpose: string; status: string; createdAt: string; error: string | null }[];
   events: { id: string; action: string; createdAt: string; userAgent: string | null }[];
 }
@@ -92,7 +93,7 @@ export function StudentAccountModal({
   const [newPassword, setNewPassword] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", notes: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", notes: "", birthDate: "" });
 
   const load = useCallback(async () => {
     try {
@@ -100,7 +101,7 @@ export function StudentAccountModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Yuklab bo'lmadi");
       setAccount(data);
-      setForm({ firstName: data.firstName, lastName: data.lastName, phone: data.login, notes: data.notes ?? "" });
+      setForm({ firstName: data.firstName, lastName: data.lastName, phone: data.login, notes: data.notes ?? "", birthDate: data.birthDate ?? "" });
     } catch (e) {
       setMessage({ type: "error", text: e instanceof Error ? e.message : "Xatolik" });
     } finally {
@@ -416,6 +417,16 @@ export function StudentAccountModal({
                   <span className="block font-normal text-[11px] text-[hsl(var(--muted-foreground))]">
                     Raqam o&apos;zgarsa, o&apos;quvchi yangi raqam bilan qayta kirishi kerak bo&apos;ladi.
                   </span>
+                </label>
+                <label className="block text-xs font-semibold text-[hsl(var(--foreground))] space-y-1">
+                  <span>Tug&apos;ilgan sana (tabrik uchun)</span>
+                  <input
+                    type="date"
+                    value={form.birthDate}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}
+                    className="w-full h-10 px-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-sm font-normal"
+                  />
                 </label>
                 <label className="block text-xs font-semibold text-[hsl(var(--foreground))] space-y-1">
                   <span>Izoh (faqat xodimlar ko&apos;radi)</span>

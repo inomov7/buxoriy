@@ -19,6 +19,19 @@ export async function unfreezeSubscription(sub: Subscription, now = new Date()) 
   return { updated, frozenDays };
 }
 
+/**
+ * Muddati tugagan abonementlarni "tugagan" (EXPIRED) holatiga o‘tkazish. 2 kunlik kechikish bilan —
+ * "abonement tugadi" eslatmasi (tugaganining ertasi) faol abonementlar ichidan topiladi.
+ * Hisob-kitoblar baribir tugash sanasiga qaraydi; bu holat — ro‘yxatlarda "Faol" deb chiqmasligi uchun.
+ */
+export async function expireSubscriptions(now = new Date()) {
+  const r = await systemPrisma.subscription.updateMany({
+    where: { status: "ACTIVE", endDate: { lt: new Date(now.getTime() - 2 * 86_400_000) } },
+    data: { status: "EXPIRED" },
+  });
+  return r.count;
+}
+
 /** Muddati kelgan muzlatishlarni ochish (eslatmalar tsiklidan). */
 export async function autoUnfreeze(now = new Date()) {
   const due = await systemPrisma.subscription.findMany({

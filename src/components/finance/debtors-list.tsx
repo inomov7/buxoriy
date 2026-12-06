@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { AlertTriangle, BellRing, Loader2, MessageSquare, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, errText, fmtDate, Panel, Pill, btnPrimary, btnGhost, inputCls, useStableToast } from "@/components/growth/common";
@@ -25,7 +26,7 @@ const som = (n: number) => `${n.toLocaleString("ru-RU")} so‘m`;
 export function DebtorsList({ paymentsHref }: { paymentsHref: string | null }) {
   const toast = useStableToast();
   const [data, setData] = useState<{ total: number; debtors: Debtor[] } | null>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePersistentState("debtors:q", "");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sms, setSms] = useState(false);
   const [busy, setBusy] = useState(false);
