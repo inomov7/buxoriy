@@ -352,7 +352,7 @@ function MetaCard() {
               .env: <code>META_APP_ID</code>, <code>META_APP_SECRET</code>, <code>META_WEBHOOK_VERIFY_TOKEN</code>, <code>PUBLIC_BASE_URL</code>
             </p>
             <p>
-              Facebook ilovasida — OAuth qaytish manzili: <code>{s.app.redirectUri}</code>; Webhook (Page → leadgen): <code>{s.app.webhookUrl}</code>
+              Facebook ilovasida — OAuth qaytish manzili: <code className="break-all">{s.app.redirectUri}</code>; Webhook (Page → leadgen): <code className="break-all">{s.app.webhookUrl}</code>
             </p>
           </div>
         )}

@@ -126,7 +126,7 @@ export function JoinRequestsPage({ title, description }: { title: string; descri
   return (
     <div className="space-y-6">
       <PageHeader title={title} description={description}>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[
             ["PENDING", "Kutilmoqda"],
             ["APPROVED", "Qo‘shilgan"],

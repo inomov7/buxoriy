@@ -98,10 +98,10 @@ export function MarketingReport() {
   return (
     <div className="space-y-6">
       <PageHeader title="Marketing" description="Reklama xarajati qaysi manbadan qancha lid, o‘quvchi va tushum olib keldi">
-        <div className="flex items-center gap-2">
-          <input type="month" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className={inputCls} />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <input type="month" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className={`${inputCls} min-w-0 flex-1 sm:w-40`} />
           <span>—</span>
-          <input type="month" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className={inputCls} />
+          <input type="month" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className={`${inputCls} min-w-0 flex-1 sm:w-40`} />
         </div>
       </PageHeader>
 

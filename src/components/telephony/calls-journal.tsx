@@ -266,13 +266,13 @@ function Stat({ label, value, icon }: { label: string; value: React.ReactNode; i
 
 function Segmented({ items, value, onChange }: { items: { id: string; label: string }[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div className="inline-flex rounded-xl bg-[hsl(var(--muted))] p-1">
+    <div className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[hsl(var(--muted))] p-1 scrollbar-none">
       {items.map((i) => (
         <button
           key={i.id}
           onClick={() => onChange(i.id)}
           className={cn(
-            "px-3 h-7 rounded-lg text-sm",
+            "shrink-0 px-2.5 sm:px-3 h-7 rounded-lg text-sm whitespace-nowrap",
             value === i.id ? "bg-[hsl(var(--card))] shadow-sm font-medium" : "text-[hsl(var(--muted-foreground))]"
           )}
         >

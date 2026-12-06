@@ -270,3 +270,17 @@ body {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
 }
+
+/*
+ * Modal oynalar (fixed inset-0 … items-center justify-center): oyna ekrandan baland bo‘lsa — skroll qilinadi
+ * (telefonda pastdagi "Saqlash/Tasdiqlash" tugmalari kesilib qolmasin), past bo‘lsa — avvalgidek o‘rtada.
+ */
+.fixed.inset-0.flex.items-center.justify-center {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-items: flex-start;
+}
+.fixed.inset-0.flex.items-center.justify-center > :not(.absolute):not(.fixed) {
+  margin-top: auto;
+  margin-bottom: auto;
+}
