@@ -4,6 +4,7 @@ import { loginSchema } from "@/schemas/auth";
 import { loginBlocked, loginFailed } from "@/lib/rate-limit";
 import { finishWebLogin } from "@/lib/web-login";
 import { issueOtp } from "@/lib/two-factor";
+import { serverErrorReason } from "@/lib/server-error";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: "Serverda xatolik yuz berdi",
+        error: serverErrorReason(error),
       },
       { status: 500 }
     );
