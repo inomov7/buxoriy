@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
+import { requireAppSecret } from "@/lib/app-secret";
 
 /**
  * Meta (Facebook / Instagram) Graph API — reklama lidlari (Lead Ads) uchun.
@@ -131,9 +132,7 @@ async function graph<T>(path: string, opts: CallOpts = {}): Promise<T> {
 const STATE_TTL_MS = 15 * 60_000;
 
 function stateSecret() {
-  const s = process.env.JWT_SECRET;
-  if (!s || s.length < 32) throw new Error("JWT_SECRET sozlanmagan");
-  return s;
+  return requireAppSecret();
 }
 
 /** OAuth state: qaysi markaz va qaysi xodim ulayapti (imzolangan, 15 daqiqa amal qiladi). */

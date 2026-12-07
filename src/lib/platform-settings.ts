@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "crypto";
 import { systemPrisma } from "@/lib/db";
+import { appSecret } from "@/lib/app-secret";
 
 /**
  * Platforma egasining (CREATOR) yagona Click/Payme merchant sozlamalari.
@@ -35,7 +36,7 @@ export class SettingsError extends Error {}
 let cachedKey: Buffer | null = null;
 function encryptionKey(): Buffer {
   if (cachedKey) return cachedKey;
-  const secret = process.env.SETTINGS_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  const secret = process.env.SETTINGS_ENCRYPTION_KEY || appSecret();
   if (!secret || secret.length < 32) {
     throw new Error("SETTINGS_ENCRYPTION_KEY (yoki JWT_SECRET) kamida 32 belgidan iborat bo‘lishi shart");
   }

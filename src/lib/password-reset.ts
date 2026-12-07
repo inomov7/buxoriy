@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import { requireAppSecret } from "@/lib/app-secret";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 export const MAX_CODE_ATTEMPTS = 5;
@@ -10,8 +11,7 @@ export function newResetCode() {
 
 /** Kod bazada ochiq saqlanmaydi — server siri bilan HMAC. */
 export function hashCode(code: string): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error("JWT_SECRET sozlanmagan");
+  const secret = requireAppSecret();
   return createHmac("sha256", secret).update(code).digest("hex");
 }
 

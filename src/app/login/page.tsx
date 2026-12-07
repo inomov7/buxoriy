@@ -50,6 +50,14 @@ export default function LoginPage() {
     }
   };
 
+  // Bazada hali foydalanuvchi yo‘q (yangi o‘rnatish) — birinchi ishga tushirish sahifasiga
+  useEffect(() => {
+    fetch("/api/v1/setup", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.needed && router.replace("/setup"))
+      .catch(() => undefined);
+  }, [router]);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const host = window.location.hostname;

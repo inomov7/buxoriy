@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
+import { appSecret } from "@/lib/app-secret";
 
 /**
  * Faqat JWT imzolash/tekshirish — bazaga murojaat qilmaydi, shuning uchun
@@ -10,8 +11,8 @@ let cachedSecret: Uint8Array | null = null;
 // fails loudly instead of signing tokens with a guessable fallback.
 function getJwtSecret(): Uint8Array {
   if (cachedSecret) return cachedSecret;
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
+  const secret = appSecret();
+  if (!secret) {
     throw new Error("JWT_SECRET kamida 32 belgidan iborat bo'lishi shart (.env)");
   }
   cachedSecret = new TextEncoder().encode(secret);

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "crypto";
+import { appSecret } from "@/lib/app-secret";
 
 /**
  * Bazada saqlanadigan maxfiy tokenlar (masalan, Facebook sahifa tokeni) uchun AES-256-GCM.
@@ -10,7 +11,7 @@ const PREFIX = "v1:";
 let cachedKey: Buffer | null = null;
 function key(): Buffer {
   if (cachedKey) return cachedKey;
-  const secret = process.env.SETTINGS_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  const secret = process.env.SETTINGS_ENCRYPTION_KEY || appSecret();
   if (!secret || secret.length < 32) {
     throw new Error("SETTINGS_ENCRYPTION_KEY (yoki JWT_SECRET) kamida 32 belgidan iborat bo‘lishi shart");
   }

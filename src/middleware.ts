@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/jwt";
 import { APP_NOT_CONNECTED_CODE, APP_NOT_CONNECTED_TEXT, isAppOnlyApi } from "@/lib/app-status";
 
-const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/", "/signup", "/c/"];
+const PUBLIC_PATHS = ["/login", "/api/v1/auth/login", "/student", "/privacy", "/delete-account", "/verify/", "/signup", "/c/", "/setup", "/api/v1/setup"];
 
 const ROLE_PATHS: Record<string, string> = {
   CREATOR: "/creator",

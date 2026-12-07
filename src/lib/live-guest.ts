@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { requireAppSecret } from "@/lib/app-secret";
 
 /**
  * Ulashilgan /student/live havolasi uchun kalit: har bir efir (VideoRoom) uchun alohida,
  * server sirisiz yasab bo‘lmaydi. Efir tugab, yangisi boshlansa — eski havola ishlamaydi.
  */
 export function liveGuestKey(videoRoomId: string): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) throw new Error("JWT_SECRET sozlanmagan");
+  const secret = requireAppSecret();
   return createHmac("sha256", secret).update(`live-guest:${videoRoomId}`).digest("base64url").slice(0, 32);
 }
 

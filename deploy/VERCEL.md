@@ -32,6 +32,14 @@ Vercel loyiha → **Storage**:
 | `PUBLIC_BASE_URL` | `https://<loyiha>.vercel.app` yoki o‘z domeningiz |
 | `NEXT_PUBLIC_APP_URL` | xuddi shu manzil |
 
+> **Kalitlarsiz ham ishlaydi.** `JWT_SECRET` / `SETTINGS_ENCRYPTION_KEY` qo‘yilmasa, ilova sirni baza manzilidagi paroldan
+> oladi (`src/lib/app-secret.ts`). Cheklov: Neon’da baza paroli almashtirilsa — hamma qayta kiradi va integratsiya
+> tokenlari (Meta, Telegram…) qayta kiritiladi. Shuning uchun imkon bo‘lganda ikkala kalitni qo‘ying (bir marta, boshida).
+> `CRON_SECRET` siz Vercel Cron ishlamaydi (kunlik vazifalar) — uni ham qo‘ygan ma’qul.
+>
+> **Birinchi admin:** bazada foydalanuvchi yo‘q bo‘lsa, saytni ochganda **/setup** sahifasi chiqadi — markaz nomi,
+> telefon va parolni kiritasiz. Birinchi admin yaratilgach sahifa butunlay yopiladi. Deploy’dan keyin darhol oching.
+
 Ixtiyoriy: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` (kunlik hisobot, zaxira, eslatmalar),
 `ESKIZ_EMAIL`, `ESKIZ_PASSWORD` (SMS), `META_*` (Instagram/Facebook), LiveKit, Click/Payme.
 

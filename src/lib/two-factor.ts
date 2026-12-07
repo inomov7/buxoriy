@@ -4,6 +4,7 @@ import { systemPrisma } from "@/lib/db";
 import { codeMatches, MAX_CODE_ATTEMPTS, newResetCode } from "@/lib/password-reset";
 import { isSmsConfigured, sendSms } from "@/lib/sms";
 import { isTelegramConfigured, telegramChats, sendTelegram } from "@/lib/telegram";
+import { requireAppSecret } from "@/lib/app-secret";
 
 /**
  * Ikki bosqichli kirish: parol to‘g‘ri bo‘lgach 6 xonali kod Telegram (ulangan bo‘lsa) yoki SMS orqali yuboriladi.
@@ -11,7 +12,7 @@ import { isTelegramConfigured, telegramChats, sendTelegram } from "@/lib/telegra
  */
 export type OtpChannel = "telegram" | "sms" | "dev";
 
-const secret = () => new TextEncoder().encode(process.env.JWT_SECRET ?? "");
+const secret = () => new TextEncoder().encode(requireAppSecret());
 
 /** Kod yetkazish mumkin bo‘lgan kanal (yo‘q bo‘lsa 2FA yoqib bo‘lmaydi). */
 export async function otpChannel(userId: string): Promise<OtpChannel | null> {
