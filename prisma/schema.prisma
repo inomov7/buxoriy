@@ -2,7 +2,7 @@
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // native — shu kompyuter/server; rhel-openssl-3.0.x — Netlify/Vercel funksiyalari (AWS Lambda, Amazon Linux)
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
@@ -175,15 +175,15 @@ model Course {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  subject       Subject          @relation(fields: [subjectId], references: [id])
-  groups        Group[]
-  leads         Lead[]
-  subscriptions Subscription[]
-  payments      Payment[]
+  subject          Subject           @relation(fields: [subjectId], references: [id])
+  groups           Group[]
+  leads            Lead[]
+  subscriptions    Subscription[]
+  payments         Payment[]
   installmentPlans InstallmentPlan[]
-  invoices      PaymentInvoice[]
-  libraryFiles  LibraryFile[]
-  tariffs       CourseTariff[]
+  invoices         PaymentInvoice[]
+  libraryFiles     LibraryFile[]
+  tariffs          CourseTariff[]
 
   @@index([subjectId])
   @@index([isActive])
@@ -230,20 +230,20 @@ model TeacherSubject {
 // ============================================
 
 model Student {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  leadId          String?  @unique
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  leadId          String?   @unique
   notes           String?
   // Ota-ona (oylik hisobot, eslatmalar va ota-ona kabineti uchun)
   parentName      String?
   parentPhone     String?
   // Shaxsiy chegirma (%) — to‘lovda avtomatik qo‘llanadi
-  discountPercent Int      @default(0)
+  discountPercent Int       @default(0)
   discountNote    String?
   // Tug‘ilgan sana (faqat kun va oy ishlatiladi — tabrik uchun)
   birthDate       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   lead                Lead?                @relation(fields: [leadId], references: [id])
@@ -306,6 +306,21 @@ enum LeadSource {
   OTHER
 }
 
+/// Markaz o‘zi qo‘shgan lid bosqichi: kanban’da `afterStatus` ustunidan keyin chiqadi,
+/// unga o‘tgan lidning holati (status) = afterStatus (hisobotlar va avtomatika uchun).
+model LeadStage {
+  id          String     @id @default(cuid())
+  centerId    String?
+  name        String
+  color       String     @default("slate")
+  afterStatus LeadStatus
+  order       Int        @default(0)
+  createdAt   DateTime   @default(now())
+  leads       Lead[]
+
+  @@index([centerId])
+}
+
 enum LeadStatus {
   UNREVIEWED
   NEW
@@ -333,6 +348,9 @@ model Lead {
   courseId        String?
   operatorId      String?
   status          LeadStatus  @default(UNREVIEWED)
+  // Admin qo‘shgan bosqich (ixtiyoriy). Holat (status) baribir asosiy bosqichniki — hisobot va avtomatika shunga tayanadi
+  stageId         String?
+  stage           LeadStage?  @relation(fields: [stageId], references: [id], onDelete: SetNull)
   nextContactDate DateTime?
   note            String?
   rejectionReason String?
@@ -352,13 +370,13 @@ model Lead {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  course     Course?             @relation(fields: [courseId], references: [id])
-  operator   CallCenterOperator? @relation(fields: [operatorId], references: [id])
-  student    Student?
-  activities LeadActivity[]
-  callbacks  Callback[]
-  phoneCalls PhoneCall[]
-  adInfo     LeadAdInfo?
+  course      Course?               @relation(fields: [courseId], references: [id])
+  operator    CallCenterOperator?   @relation(fields: [operatorId], references: [id])
+  student     Student?
+  activities  LeadActivity[]
+  callbacks   Callback[]
+  phoneCalls  PhoneCall[]
+  adInfo      LeadAdInfo?
   conversions MetaConversionEvent[]
 
   @@index([phone])

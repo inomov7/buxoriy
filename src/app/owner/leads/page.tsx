@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { withStages, type LeadStageDto } from "@/lib/lead-stages";
 import { usePersistentState } from "@/lib/use-persistent-state";
 import { useLeadUrl } from "@/lib/use-lead-url";
 import {
@@ -37,8 +38,7 @@ import {
   UserPlus,
   Send,
   X,
-  RotateCcw,
-} from "lucide-react";
+  RotateCcw, Layers } from "lucide-react";
 import { StatCard } from "@/components/shared/stat-card";
 import { useDragAutoScroll } from "@/lib/use-drag-auto-scroll";
 import { useToast } from "@/components/shared/toast";
@@ -46,6 +46,7 @@ import { generatePasswords } from "@/lib/passwords";
 import { LeadInsights, QualityBadge, type LeadQuality } from "@/components/leads/lead-insights";
 import { LeadImportButton } from "@/components/leads/lead-import-modal";
 import { SalesScriptButton } from "@/components/leads/sales-script-button";
+import { LeadStagesButton } from "@/components/leads/lead-stages-button";
 import { usePulse } from "@/components/realtime/realtime-pulse";
 import Link from "next/link";
 
@@ -73,6 +74,7 @@ interface Lead {
   course: string;
   source: string;
   status: LeadStatus;
+  stageId?: string | null;
   operator: string;
   callCount: number;
   lastCallNote?: string;
@@ -130,7 +132,7 @@ export function getSourceBadgeStyle(source: string) {
   return "bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))] border-[hsl(var(--border))]";
 }
 
-const columns: {
+const baseColumns: {
   status: LeadStatus;
   title: string;
   color: string;
@@ -360,7 +362,7 @@ export default function OwnerLeadsPage() {
   const [selectedOperator, setSelectedOperator] = usePersistentState<string>("owner-leads:selectedOperator", "ALL");
   const [viewMode, setViewMode] = usePersistentState<"kanban" | "table">("owner-leads:viewMode", "kanban");
   // Telefonda kanbanning qaysi ustuni ko‘rinadi
-  const [mobileColumn, setMobileColumn] = usePersistentState<LeadStatus | null>("owner-leads:mobileColumn", null);
+  const [mobileColumn, setMobileColumn] = usePersistentState<string | null>("owner-leads:mobileColumn", null);
   const [isNewLeadOpen, setIsNewLeadOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [callNote, setCallNote] = useState("");
@@ -461,7 +463,7 @@ export default function OwnerLeadsPage() {
 
   // Drag-and-drop state
   const [draggedLead, setDraggedLead] = useState<Lead | null>(null);
-  const [dragOverColumn, setDragOverColumn] = useState<LeadStatus | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
 
   // Detailed Lead Modal State
   const [selectedDetailLead, setSelectedDetailLead] = useState<Lead | null>(null);
@@ -622,6 +624,28 @@ export default function OwnerLeadsPage() {
     };
     return mapped[status] || "NEW";
   };
+
+  // Admin qo‘shgan bosqichlar — asosiy ustunlar orasida o‘z ustuni bo‘ladi
+  const [stages, setStages] = useState<LeadStageDto[]>([]);
+  const loadStages = useCallback(() => {
+    fetch("/api/v1/owner/lead-stages", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.stages && setStages(d.stages))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadStages();
+  }, [loadStages]);
+  const columns = useMemo(() => withStages(baseColumns, stages, Layers), [stages]);
+  /** Lid qaysi ustunda: maxsus bosqich (holati unga mos bo‘lsa) yoki asosiy ustun. */
+  const columnKey = (l: { status: LeadStatus; stageId?: string | null }): string => {
+    if (l.stageId) {
+      const st = stages.find((x) => x.id === l.stageId);
+      if (st && getColumnStatus(l.status) === st.afterStatus) return `stage:${st.id}`;
+    }
+    return getColumnStatus(l.status);
+  };
+  const activeMobileKey = columns.some((c) => c.key === mobileColumn) ? (mobileColumn as string) : columns[0].key;
 
   // Open callback modal with 1-week and 24-hour initial selections
   const openCallbackModal = useCallback((lead: Lead) => {
@@ -796,33 +820,35 @@ export default function OwnerLeadsPage() {
     }, 120);
   };
 
-  const handleDragOver = (e: React.DragEvent, columnStatus: LeadStatus) => {
+  const handleDragOver = (e: React.DragEvent, columnStatus: string) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     setDragOverColumn(columnStatus);
   };
 
-  const handleDrop = async (e: React.DragEvent, targetStatus: LeadStatus) => {
+  const handleDrop = async (e: React.DragEvent, target: { status: LeadStatus; stageId: string | null }) => {
+    const targetStatus = target.status;
+    const targetStage = target.stageId;
     e.preventDefault();
     setDragOverColumn(null);
 
     if (!draggedLead) return;
 
     // If dragged into CALLBACK, open the callback scheduling modal
-    if (targetStatus === "CALLBACK") {
+    if (targetStatus === "CALLBACK" && !targetStage) {
       openCallbackModal(draggedLead);
       setDraggedLead(null);
       return;
     }
 
     // If dragged into REJECTED, open the rejection reason modal
-    if (targetStatus === "REJECTED") {
+    if (targetStatus === "REJECTED" && !targetStage) {
       openRejectionModal(draggedLead);
       setDraggedLead(null);
       return;
     }
 
-    if (draggedLead.status === targetStatus) {
+    if (draggedLead.status === targetStatus && (draggedLead.stageId ?? null) === targetStage) {
       setDraggedLead(null);
       return;
     }
@@ -831,7 +857,7 @@ export default function OwnerLeadsPage() {
     const previousLeads = [...leads];
     setLeads(
       leads.map((l) =>
-        l.id === draggedLead.id ? { ...l, status: targetStatus } : l
+        l.id === draggedLead.id ? { ...l, status: targetStatus, stageId: targetStage } : l
       )
     );
 
@@ -841,7 +867,7 @@ export default function OwnerLeadsPage() {
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: targetStatus }),
+          body: JSON.stringify({ status: targetStatus, stageId: targetStage }),
         }
       );
 
@@ -856,11 +882,8 @@ export default function OwnerLeadsPage() {
     setDraggedLead(null);
   };
 
-  const handleStatusChange = async (
-    leadId: string,
-    nextStatus: LeadStatus
-  ) => {
-    if (nextStatus === "CALLBACK") {
+  const handleStatusChange = async (leadId: string, nextStatus: LeadStatus, nextStage: string | null = null) => {
+    if (nextStatus === "CALLBACK" && !nextStage) {
       const target = leads.find((l) => l.id === leadId);
       if (target) {
         openCallbackModal(target);
@@ -868,7 +891,7 @@ export default function OwnerLeadsPage() {
       }
     }
 
-    if (nextStatus === "REJECTED") {
+    if (nextStatus === "REJECTED" && !nextStage) {
       const target = leads.find((l) => l.id === leadId);
       if (target) {
         openRejectionModal(target);
@@ -878,14 +901,14 @@ export default function OwnerLeadsPage() {
 
     const previousLeads = [...leads];
     setLeads(
-      leads.map((l) => (l.id === leadId ? { ...l, status: nextStatus } : l))
+      leads.map((l) => (l.id === leadId ? { ...l, status: nextStatus, stageId: nextStage } : l))
     );
 
     try {
       const res = await fetch(`/api/v1/owner/leads/${leadId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({ status: nextStatus, stageId: nextStage }),
       });
 
       if (!res.ok) {
@@ -1025,6 +1048,7 @@ export default function OwnerLeadsPage() {
           </div>
 
           <SalesScriptButton />
+          <LeadStagesButton onChanged={() => { loadStages(); fetchLeads(); }} />
           <LeadImportButton apiBase="/api/v1/owner" onImported={() => fetchLeads()} />
           <button
             onClick={() => setIsNewLeadOpen(true)}
@@ -1225,13 +1249,13 @@ export default function OwnerLeadsPage() {
         {/* Telefon: holat yorliqlari — bitta ustun ko‘rinadi */}
         <div className="lg:hidden flex gap-2 overflow-x-auto pb-1 -mx-3 px-3 scrollbar-none sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
           {columns.map((col) => {
-            const n = filteredLeads.filter((l) => getColumnStatus(l.status) === col.status).length;
-            const on = (mobileColumn ?? columns[0].status) === col.status;
+            const n = filteredLeads.filter((l) => columnKey(l) === col.key).length;
+            const on = activeMobileKey === col.key;
             return (
               <button
-                key={col.status}
+                key={col.key}
                 type="button"
-                onClick={() => setMobileColumn(col.status)}
+                onClick={() => setMobileColumn(col.key)}
                 className={`shrink-0 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${on ? "bg-[hsl(var(--primary))] text-white border-[hsl(var(--primary))]" : "bg-[hsl(var(--card))] border-[hsl(var(--border))] text-[hsl(var(--foreground))]"}`}
               >
                 {col.title} <span className={on ? "text-white/80" : "text-[hsl(var(--muted-foreground))]"}>{n}</span>
@@ -1242,7 +1266,7 @@ export default function OwnerLeadsPage() {
         <div className="flex gap-5 lg:overflow-x-auto pb-8 pt-1 items-start lg:min-h-[620px] scrollbar-thin">
           {columns.map((col) => {
             const colLeads = filteredLeads.filter(
-              (l) => getColumnStatus(l.status) === col.status
+              (l) => columnKey(l) === col.key
             );
 
             // SPECIAL SORTING FOR CALLBACK COLUMN:
@@ -1259,13 +1283,13 @@ export default function OwnerLeadsPage() {
               });
             }
 
-            const isOver = dragOverColumn === col.status;
+            const isOver = dragOverColumn === col.key;
             const ColIcon = col.icon;
 
             return (
               <div
-                key={col.status}
-                className={`${(mobileColumn ?? columns[0].status) === col.status ? "flex" : "hidden lg:flex"} flex-col rounded-2xl border-t-[3px] ${
+                key={col.key}
+                className={`${activeMobileKey === col.key ? "flex" : "hidden lg:flex"} flex-col rounded-2xl border-t-[3px] ${
                   col.borderColor
                 } border border-[hsl(var(--border))] bg-gradient-to-b ${
                   col.color
@@ -1274,9 +1298,9 @@ export default function OwnerLeadsPage() {
                     ? "ring-2 ring-[hsl(var(--primary))] ring-offset-2 ring-offset-[hsl(var(--background))] scale-[1.01]"
                     : ""
                 }`}
-                onDragOver={(e) => handleDragOver(e, col.status)}
+                onDragOver={(e) => handleDragOver(e, col.key)}
                 onDragLeave={() => setDragOverColumn(null)}
-                onDrop={(e) => handleDrop(e, col.status)}
+                onDrop={(e) => handleDrop(e, col)}
               >
                 {/* Column Header */}
                 <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-[hsl(var(--border))]">
@@ -1503,14 +1527,9 @@ export default function OwnerLeadsPage() {
                               {col.status !== "PAID" && col.status !== "REJECTED" && (
                                 <button
                                   onClick={() => {
-                                    const currentIndex = columns.findIndex(
-                                      (c) => c.status === col.status
-                                    );
+                                    const currentIndex = columns.findIndex((c) => c.key === col.key);
                                     if (currentIndex < columns.length - 1) {
-                                      handleStatusChange(
-                                        lead.id,
-                                        columns[currentIndex + 1].status
-                                      );
+                                      handleStatusChange(lead.id, columns[currentIndex + 1].status, columns[currentIndex + 1].stageId);
                                     }
                                   }}
                                   className="p-1.5 rounded-lg hover:bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))] transition-colors cursor-pointer"
@@ -1551,9 +1570,7 @@ export default function OwnerLeadsPage() {
               </thead>
               <tbody className="divide-y divide-[hsl(var(--border))]">
                 {filteredLeads.map((lead) => {
-                  const col = columns.find(
-                    (c) => c.status === getColumnStatus(lead.status)
-                  );
+                  const col = columns.find((c) => c.key === columnKey(lead));
                   const cbInfo = getCallbackRemainingInfo(lead.nextContactDate);
 
                   return (
@@ -2447,28 +2464,29 @@ export default function OwnerLeadsPage() {
                 </label>
                 <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none">
                   {columns.map((col, idx) => {
-                    const isCurrent = getColumnStatus(selectedDetailLead.status) === col.status;
+                    const isCurrent = columnKey(selectedDetailLead) === col.key;
                     return (
                       <button
-                        key={col.status}
+                        key={col.key}
                         type="button"
                         onClick={async () => {
-                          if (col.status === "CALLBACK") {
+                          if (col.status === "CALLBACK" && !col.stageId) {
                             const target = selectedDetailLead;
                             setSelectedDetailLead(null);
                             openCallbackModal(target);
                             return;
                           }
-                          if (col.status === "REJECTED") {
+                          if (col.status === "REJECTED" && !col.stageId) {
                             const target = selectedDetailLead;
                             setSelectedDetailLead(null);
                             openRejectionModal(target);
                             return;
                           }
-                          await handleStatusChange(selectedDetailLead.id, col.status);
+                          await handleStatusChange(selectedDetailLead.id, col.status, col.stageId);
                           setSelectedDetailLead({
                             ...selectedDetailLead,
                             status: col.status,
+                            stageId: col.stageId,
                           });
                         }}
                         className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
@@ -2525,7 +2543,7 @@ export default function OwnerLeadsPage() {
                   <div className="text-sm font-bold text-[hsl(var(--foreground))] flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-amber-500" />
                     <span>
-                      {columns.find((c) => c.status === getColumnStatus(selectedDetailLead.status))?.title ||
+                      {columns.find((c) => c.key === columnKey(selectedDetailLead))?.title ||
                         selectedDetailLead.status}
                     </span>
                   </div>

@@ -124,7 +124,20 @@ export async function PATCH(
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Noto‘g‘ri so‘rov" }, { status: 400 });
     }
-    const { status, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId, quality, qualityReason } = body;
+    const { stageId, note, nextContactDate, rejectionReason, callbackReason, claim, unclaim, operatorId, quality, qualityReason } = body;
+
+    let { status } = body;
+    // Admin qo‘shgan bosqich: lid shu bosqichga o‘tadi, holati — bosqichning asosiy holati.
+    // Asosiy ustunga o‘tkazilsa (faqat status) — maxsus bosqichdan chiqadi.
+    let nextStageId: string | null | undefined;
+    if (stageId !== undefined && stageId !== null && stageId !== "") {
+      const stage = await prisma.leadStage.findUnique({ where: { id: String(stageId) }, select: { id: true, afterStatus: true } });
+      if (!stage) return NextResponse.json({ error: "Bosqich topilmadi" }, { status: 400 });
+      nextStageId = stage.id;
+      status = stage.afterStatus;
+    } else if (stageId === null || stageId === "" || status) {
+      nextStageId = null;
+    }
 
     const current = await prisma.lead.findUnique({ where: { id }, select: { id: true, status: true, operatorId: true } });
     if (!current) return NextResponse.json({ error: "Lead topilmadi" }, { status: 404 });
@@ -155,6 +168,7 @@ export async function PATCH(
 
     const updateData: any = {};
     if (status) updateData.status = status;
+    if (nextStageId !== undefined) updateData.stageId = nextStageId;
     // Holat o‘zgargan vaqt — avtomatik qayta murojaat qoidalari shundan hisoblaydi
     if (status && status !== current.status) updateData.statusChangedAt = new Date();
     if (quality !== undefined) {

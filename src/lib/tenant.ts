@@ -16,6 +16,7 @@ export const DEFAULT_CENTER_ID = "default";
 
 /** `centerId` ustuni bor jadvallar. */
 export const ROOT_MODELS = new Set<string>([
+  "LeadStage",
   "User",
   "Subject",
   "Course",

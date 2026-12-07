@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
       course: l.course?.name || "Tanlanmagan",
       source: l.source,
       status: l.status,
+      stageId: l.stageId,
       quality: l.quality,
       campaign: l.adInfo ? l.adInfo.campaignName || l.adInfo.formName || l.adInfo.adName || null : null,
       adChannel: l.adInfo?.channel ?? null,
