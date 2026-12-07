@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { systemPrisma } from "@/lib/db";
 import { lastBackupError } from "@/lib/backup";
 import { CRON_TICK_KEY } from "@/lib/cron-state";
-import { isServerless } from "@/lib/runtime";
+import { isServerless, isVercel } from "@/lib/runtime";
 
 /**
  * Monitoring: GET /api/v1/health — tashqi uptime xizmati (UptimeRobot va h.k.) shu manzilni tekshiradi.
@@ -36,8 +36,12 @@ export async function GET(req: NextRequest) {
     : ((globalThis as unknown as { __cronTick?: number }).__cronTick ?? null);
   // Server endigina ishga tushgan bo‘lsa (birinchi cron ~15 soniyada) — yolg‘on "o‘chiq" signal bermaslik uchun 2 daqiqa imtiyoz
   // Tashqi cron kechasi siyrakroq ishlaydi (Netlify: 30 daqiqada) — 40 daqiqagacha normal
-  const cronOk = tick !== null ? Date.now() - tick < (external ? 40 : 5) * 60_000 : !external && process.uptime() < 120;
-  const ok = db && cronOk;
+  // Vercel bepul tarifida cron kuniga bir marta — 26 soatgacha normal
+  const limitMin = isVercel() ? 26 * 60 : external ? 40 : 5;
+  const cronOk = tick !== null ? Date.now() - tick < limitMin * 60_000 : !external && process.uptime() < 120;
+  // Ommaviy holat: baza ishlayapti va cron (agar u hech bo‘lmasa bir marta ishlagan bo‘lsa) kechikmagan.
+  // Yangi o‘rnatishda cron hali ishlamagan bo‘lishi mumkin — bu sayt ishlamayapti degani emas (batafsil: cron.ok).
+  const ok = db && (cronOk || (external && tick === null));
   if (!authorized(req)) return NextResponse.json({ ok }, { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 
   const [metaPending, metaFailed, capiFailed, pagesWithError] = db
